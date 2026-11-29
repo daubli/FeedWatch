@@ -67,6 +67,9 @@
     <string name="audio_playback_channel">Audio playback</string>
     <string name="audio_playback_title">Playing audio</string>
     <string name="hud_stats">Stream statistics</string>
+    <string name="hud_lock">Lock touch input</string>
+    <string name="hud_unlock">Unlock touch input</string>
+    <string name="hud_lock_hint">Hold to unlock</string>
     <string name="tool_grid">GRID</string>
     <string name="tool_zebra">ZEBRA</string>
     <string name="tool_peaking">PEAK</string>

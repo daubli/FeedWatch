@@ -3,4 +3,9 @@
     <dimen name="fw_screen_padding">16dp</dimen>
     <dimen name="fw_card_radius">12dp</dimen>
     <dimen name="fw_hud_bar_height">44dp</dimen>
+    <!-- the touch lock's distance from the end, more where a rounded display corner needs it -->
+    <dimen name="hud_lock_margin">8dp</dimen>
+    <dimen name="hud_lock_corner_gap">4dp</dimen>
+    <!-- room the touch lock takes at the end of the top bar, at the default distance -->
+    <dimen name="hud_lock_reserve">60dp</dimen>
 </resources>

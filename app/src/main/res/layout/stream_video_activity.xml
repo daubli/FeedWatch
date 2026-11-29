@@ -217,4 +217,44 @@
                     android:layout_height="30dp"/>
         </LinearLayout>
     </FrameLayout>
+
+    <!-- Touch lock: over the end of the top bar while unlocked, the only control left while locked.
+         Outside the HUD, so it can be shown on its own. Only on devices with a touchscreen. -->
+    <LinearLayout
+            android:id="@+id/lockBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="@dimen/hud_lock_margin"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+        <TextView
+                android:id="@+id/lockHint"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_lock_hint"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="@string/hud_lock_hint"
+                android:textAppearance="@style/TextAppearance.FeedWatch.HudReadout"
+                android:visibility="gone"
+                tools:visibility="visible"/>
+
+        <de.daubli.feedwatch.view.hud.LockButton
+                android:id="@+id/lockButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_lock_button"
+                android:contentDescription="@string/hud_lock"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_lock_open"
+                app:tint="@color/tool_button_content"/>
+    </LinearLayout>
 </FrameLayout>

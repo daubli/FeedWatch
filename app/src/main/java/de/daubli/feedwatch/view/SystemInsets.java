@@ -1,7 +1,11 @@
 package de.daubli.feedwatch.view;
 
+import android.graphics.Point;
 import android.os.Build;
+import android.view.RoundedCorner;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -29,6 +33,42 @@ public final class SystemInsets {
      */
     public static void padForDisplayCutout(View root) {
         pad(root, WindowInsetsCompat.Type.displayCutout());
+    }
+
+    /**
+     * How far a round view in the top right of the window has to stay from the window's right edge so the display's
+     * rounded corner does not cut it off.
+     *
+     * @param top how far the view's top is below the window's top
+     * @param size the view's diameter
+     * @return the distance in pixels, 0 before Android 12 or on a display with square corners
+     */
+    public static int topRightCornerClearance(View view, WindowInsetsCompat insets, int top, int size) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return 0;
+        }
+        WindowInsets platformInsets = insets.toWindowInsets();
+        RoundedCorner corner = platformInsets != null
+                ? platformInsets.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT) : null;
+        if (corner == null) {
+            return 0;
+        }
+        Point center = corner.getCenter();
+        double viewRadius = size / 2.0;
+        // the view fits when its center lies within the corner's curve brought in by its own radius
+        double innerRadius = corner.getRadius() - viewRadius;
+        double above = center.y - (top + viewRadius);
+        if (above <= 0) {
+            // below the curve
+            return 0;
+        }
+        double centerRight = center.x;
+        if (innerRadius > above) {
+            centerRight += Math.sqrt(innerRadius * innerRadius - above * above);
+        }
+        int windowWidth = view.getContext().getSystemService(WindowManager.class).getCurrentWindowMetrics()
+                .getBounds().width();
+        return Math.max(0, (int) Math.ceil(windowWidth - centerRight - viewRadius));
     }
 
     private static void pad(View root, int types) {

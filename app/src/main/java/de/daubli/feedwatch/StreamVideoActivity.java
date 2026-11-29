@@ -1,6 +1,7 @@
 package de.daubli.feedwatch;
 
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
@@ -8,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.*;
 import android.widget.TextView;
@@ -19,6 +21,7 @@ import java.util.function.ToIntFunction;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
 import androidx.lifecycle.Lifecycle;
 import de.daubli.feedwatch.databinding.StreamVideoActivityBinding;
 import de.daubli.feedwatch.ndi.NdiDiscoveryManager;
@@ -29,6 +32,7 @@ import de.daubli.feedwatch.sources.VideoSource;
 import de.daubli.feedwatch.uvc.StreamUvcVideoRunner;
 import de.daubli.feedwatch.uvc.UVCSource;
 import de.daubli.feedwatch.view.SystemInsets;
+import de.daubli.feedwatch.view.hud.LockButton;
 import de.daubli.feedwatch.view.hud.StreamStatsPopup;
 import de.daubli.feedwatch.view.hud.ToolSettingsPopup;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusPeakingColor;
@@ -50,6 +54,11 @@ public class StreamVideoActivity extends AppCompatActivity {
     private static final int ZEBRA_THRESHOLD_MIN = 50;
 
     private static final int ZEBRA_THRESHOLD_MAX = 100;
+
+    // how long the lock stays visible after a touch while locked
+    private static final long LOCK_SHOW_DELAY_MS = 3000;
+
+    private static final String STATE_LOCKED = "locked";
 
     private StreamVideoActivityBinding viewBinding;
 
@@ -96,6 +105,17 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     private String lastFormat;
 
+    // the touch lock exists only for a touchscreen, a TV remote cannot press anything by accident
+    private boolean lockAvailable;
+
+    // all touches are taken, apart from the lock button
+    private boolean locked;
+
+    // the current touch started on the lock button while locked and goes to it
+    private boolean touchOnLock;
+
+    private Runnable hideLockCallback;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -119,6 +139,16 @@ public class StreamVideoActivity extends AppCompatActivity {
         showMenuAndScheduleHide();
         // otherwise the window puts a remote on the close button, the first button in the layout
         defaultHudFocus().requestFocus();
+        // e.g. recreated for the lock screen's orientation
+        if (lockAvailable && savedInstanceState != null && savedInstanceState.getBoolean(STATE_LOCKED)) {
+            setLocked(true);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_LOCKED, locked);
     }
 
     private VideoSource resolveVideoSource(Intent intent) {
@@ -162,6 +192,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         initializeAudioButton();
         initializeStatsButton();
         initializeCloseButton();
+        initializeLockButton();
         initShowHideMenu();
     }
 
@@ -215,18 +246,45 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     private void showMenuAndScheduleHide() {
-        hudShown = true;
-        View hud = viewBinding.hudLayout;
-        // cancelling also drops a pending fade-out end action
-        hud.animate().cancel();
-        if (hud.getVisibility() != View.VISIBLE) {
-            hud.setAlpha(0f);
-            hud.setVisibility(View.VISIBLE);
+        // while locked only the lock comes up
+        if (locked) {
+            showLock();
+            return;
         }
-        hud.animate().alpha(1f).setDuration(150);
+        hudShown = true;
+        fadeIn(viewBinding.hudLayout);
+        if (lockAvailable) {
+            fadeIn(viewBinding.lockBar);
+        }
 
         menuHandler.removeCallbacks(hideMenuCallback);
         menuHandler.postDelayed(hideMenuCallback, MENU_HIDE_DELAY_MS);
+    }
+
+    private static void fadeIn(View view) {
+        // cancelling also drops a pending fade-out end action
+        view.animate().cancel();
+        if (view.getVisibility() != View.VISIBLE) {
+            view.setAlpha(0f);
+            view.setVisibility(View.VISIBLE);
+        }
+        view.animate().alpha(1f).setDuration(150);
+    }
+
+    private static void fadeOut(View view) {
+        fadeOut(view, () -> {
+        });
+    }
+
+    /**
+     * @param onHidden runs once the view is gone, unless it is shown again before
+     */
+    private static void fadeOut(View view, Runnable onHidden) {
+        view.animate().cancel();
+        view.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+            view.setVisibility(View.GONE);
+            onHidden.run();
+        });
     }
 
     private void hideMenuNow() {
@@ -241,8 +299,163 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (focused != null) {
             lastHudFocus = focused;
         }
-        hud.animate().cancel();
-        hud.animate().alpha(0f).setDuration(200).withEndAction(() -> hud.setVisibility(View.GONE));
+        fadeOut(hud);
+        // while locked the lock has a timeout of its own
+        if (lockAvailable && !locked) {
+            fadeOut(viewBinding.lockBar);
+        }
+    }
+
+    private void initializeLockButton() {
+        lockAvailable = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+        if (!lockAvailable) {
+            return;
+        }
+        placeLock(0);
+        // a rounded display corner would cut the lock off
+        ViewCompat.setOnApplyWindowInsetsListener(viewBinding.lockBar, (view, insets) -> {
+            View root = viewBinding.getRoot();
+            int top = root.getPaddingTop() + ((ViewGroup.MarginLayoutParams) view.getLayoutParams()).topMargin;
+            int clearance = SystemInsets.topRightCornerClearance(view, insets, top,
+                    viewBinding.lockButton.getLayoutParams().height);
+            // a little room, the ring should not touch the curve
+            placeLock(clearance > 0 ? clearance + getResources().getDimensionPixelSize(R.dimen.hud_lock_corner_gap)
+                    - root.getPaddingRight() : 0);
+            return insets;
+        });
+
+        // the hint only comes with a tap on the lock, a touch elsewhere brings up the lock alone
+        hideLockCallback = () -> fadeOut(viewBinding.lockBar, () -> viewBinding.lockHint.setVisibility(View.GONE));
+        viewBinding.lockButton.setOnClickListener(view -> {
+            if (locked) {
+                // only an accessibility service still taps it while locked
+                showLockHint();
+            } else {
+                setLocked(true);
+            }
+        });
+        // while locked the button has to be held, a tap could be an accident as well
+        viewBinding.lockButton.setHoldListener(new LockButton.HoldListener() {
+
+            @Override
+            public void onHeld() {
+                setLocked(false);
+            }
+
+            @Override
+            public void onReleasedEarly() {
+                showLockHint();
+            }
+        });
+        // how an accessibility service holds it
+        viewBinding.lockButton.setOnLongClickListener(view -> {
+            if (!locked) {
+                return false;
+            }
+            setLocked(false);
+            return true;
+        });
+    }
+
+    /**
+     * Puts the lock at least {@code clearance} pixels from the end, and makes room for it at the end of the top bar.
+     */
+    private void placeLock(int clearance) {
+        int defaultMargin = getResources().getDimensionPixelSize(R.dimen.hud_lock_margin);
+        int margin = Math.max(defaultMargin, clearance);
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) viewBinding.lockBar.getLayoutParams();
+        if (params.getMarginEnd() != margin) {
+            params.setMarginEnd(margin);
+            viewBinding.lockBar.setLayoutParams(params);
+        }
+        View topBar = viewBinding.topBar;
+        topBar.setPaddingRelative(topBar.getPaddingStart(), topBar.getPaddingTop(),
+                getResources().getDimensionPixelSize(R.dimen.hud_lock_reserve) + margin - defaultMargin,
+                topBar.getPaddingBottom());
+    }
+
+    private void setLocked(boolean locked) {
+        this.locked = locked;
+        viewBinding.lockButton.setActivated(locked);
+        viewBinding.lockButton.setHoldRequired(locked);
+        viewBinding.lockButton.setImageResource(locked ? R.drawable.ic_lock : R.drawable.ic_lock_open);
+        viewBinding.lockButton.setContentDescription(getString(locked ? R.string.hud_unlock : R.string.hud_lock));
+        viewBinding.lockHint.setVisibility(View.GONE);
+        if (locked) {
+            dismissToolSettings();
+            dismissStats();
+            // a finger still on a scope would otherwise never be lifted for it
+            cancelTouches();
+            hideMenuNow();
+            showLock();
+        } else {
+            menuHandler.removeCallbacks(hideLockCallback);
+            showMenuAndScheduleHide();
+        }
+    }
+
+    /**
+     * Shows the lock with the hint how to unlock it, after a tap on it.
+     */
+    private void showLockHint() {
+        viewBinding.lockHint.setVisibility(View.VISIBLE);
+        showLock();
+    }
+
+    /**
+     * Shows the lock for a while, as the only control while locked.
+     */
+    private void showLock() {
+        fadeIn(viewBinding.lockBar);
+        menuHandler.removeCallbacks(hideLockCallback);
+        menuHandler.postDelayed(hideLockCallback, LOCK_SHOW_DELAY_MS);
+    }
+
+    /**
+     * Ends the touches the views are handling, as if they left the window.
+     */
+    private void cancelTouches() {
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        // past the lock in dispatchTouchEvent
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (!locked) {
+            return super.dispatchTouchEvent(event);
+        }
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                // a touch where the lock is hidden only brings it up, like a touch anywhere else
+                touchOnLock = viewBinding.lockBar.getVisibility() == View.VISIBLE
+                        && isOnView(event, viewBinding.lockButton);
+                showLock();
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // a second finger would reach the views below, the lock takes one only
+                if (touchOnLock) {
+                    touchOnLock = false;
+                    cancelTouches();
+                }
+                break;
+            default:
+                break;
+        }
+        if (touchOnLock) {
+            return super.dispatchTouchEvent(event);
+        }
+        return true;
+    }
+
+    private static boolean isOnView(MotionEvent event, View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        float x = event.getX() - location[0];
+        float y = event.getY() - location[1];
+        return x >= 0 && y >= 0 && x < view.getWidth() && y < view.getHeight();
     }
 
     private void extendMenuTimeout() {
@@ -325,6 +538,13 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // e.g. a keyboard on a locked phone, the HUD stays out of reach
+        if (locked && isNavigationKey(event.getKeyCode())) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                showLock();
+            }
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && isNavigationKey(event.getKeyCode())) {
             // the first key only brings up the HUD, like the first tap
             if (!hudShown) {
@@ -341,6 +561,11 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        // the back gesture would close the stream
+        if (locked) {
+            showLock();
+            return;
+        }
         if (dismissToolSettings() || dismissStats()) {
             return;
         }
