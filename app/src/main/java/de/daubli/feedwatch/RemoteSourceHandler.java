@@ -25,6 +25,14 @@ final class RemoteSourceHandler implements NdiRemoteReceiver.Listener {
         streamActivity = activity;
     }
 
+    /**
+     * @return the newest stream, unless it was closed
+     */
+    @Nullable
+    static StreamVideoActivity getStreamActivity() {
+        return streamActivity;
+    }
+
     static void clearStreamActivity(StreamVideoActivity activity) {
         if (streamActivity == activity) {
             streamActivity = null;

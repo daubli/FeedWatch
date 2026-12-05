@@ -45,13 +45,23 @@
 			<meta-data
 					android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
 					android:resource="@xml/device_filter" />
+			<!-- a window's smallest size comes from the first activity in it, the stream opens on top of this one -->
+			<layout android:minWidth="160dp" android:minHeight="90dp"/>
 		</activity>
 		<activity
 				android:name="de.daubli.feedwatch.StreamVideoActivity"
 				android:screenOrientation="landscape"
 				android:exported="true"
+				android:launchMode="singleTask"
+				android:taskAffinity="de.daubli.feedwatch.stream"
+				android:autoRemoveFromRecents="true"
+				android:resizeableActivity="true"
+				android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
 				android:theme="@style/Theme.FeedWatch.Fullscreen"
 		>
+			<!-- below Android's default of 220dp, so a split screen or pop-up window can show only a small picture.
+				 The stream has a window of its own, next to the source list, and takes the sources picked there. -->
+			<layout android:minWidth="160dp" android:minHeight="90dp"/>
 		</activity>
 		<activity
 				android:name="de.daubli.feedwatch.SettingsActivity"

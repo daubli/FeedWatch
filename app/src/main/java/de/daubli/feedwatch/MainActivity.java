@@ -364,6 +364,12 @@ public class MainActivity extends AppCompatActivity {
                 || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
             return;
         }
+        // a stream already open in a window of its own, e.g. a pop-up, would be switched to the default source
+        StreamVideoActivity stream = RemoteSourceHandler.getStreamActivity();
+        if (stream != null && !stream.isFinishing()) {
+            autoStartConsumed = true;
+            return;
+        }
 
         VideoSource defaultSource = findDefaultSource();
         if (defaultSource == null) {
@@ -616,6 +622,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void beginStreaming() {
+        // an open stream, e.g. in a pop-up window next to this list, takes the source instead of a second one
         Intent streamingIntent = new Intent(this, StreamVideoActivity.class);
         startActivity(streamingIntent);
     }

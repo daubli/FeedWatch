@@ -1,6 +1,7 @@
 package de.daubli.feedwatch;
 
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
@@ -59,6 +60,9 @@ public class StreamVideoActivity extends AppCompatActivity {
     private static final long LOCK_SHOW_DELAY_MS = 3000;
 
     private static final String STATE_LOCKED = "locked";
+
+    // below this window height the tool bar would cover the top bar, e.g. a small split screen or pop-up window
+    private static final int COMPACT_HUD_MAX_HEIGHT_DP = 150;
 
     private StreamVideoActivityBinding viewBinding;
 
@@ -136,6 +140,8 @@ public class StreamVideoActivity extends AppCompatActivity {
         } else {
             initSavedState();
         }
+        applyOrientationLock();
+        initCompactHud();
         showMenuAndScheduleHide();
         // otherwise the window puts a remote on the close button, the first button in the layout
         defaultHudFocus().requestFocus();
@@ -143,6 +149,37 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (lockAvailable && savedInstanceState != null && savedInstanceState.getBoolean(STATE_LOCKED)) {
             setLocked(true);
         }
+    }
+
+    /**
+     * A source picked in the source list while the stream is open, e.g. in a pop-up window next to the list.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        showSource(intent);
+    }
+
+    private void showSource(Intent intent) {
+        VideoSource source = resolveVideoSource(intent);
+        if (source == null) {
+            return;
+        }
+        setIntent(intent);
+        if (videoSource != null && source.getClass() == videoSource.getClass()
+                && source.getSourceName().equals(videoSource.getSourceName())) {
+            // the same source again only shows which one is on
+            if (!isPopupShowing()) {
+                showMenuAndScheduleHide();
+            }
+            return;
+        }
+        if (source instanceof NdiSource && videoSource instanceof NdiSource) {
+            switchNdiSource((NdiSource) source);
+            return;
+        }
+        // a USB camera has other tools and another runner, the screen starts over with the new source
+        recreate();
     }
 
     @Override
@@ -503,10 +540,11 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     /**
-     * The first tool, or the close button when there is none, like for a USB source in viewer mode.
+     * The first tool, or the close button when there is none, like for a USB source in viewer mode or in a low window.
      */
     private View defaultHudFocus() {
-        View firstTool = firstVisibleChild(viewBinding.bottomBar);
+        View firstTool = viewBinding.bottomBar.getVisibility() == View.VISIBLE
+                ? firstVisibleChild(viewBinding.bottomBar) : null;
         return firstTool != null ? firstTool : viewBinding.closeButton;
     }
 
@@ -1161,6 +1199,10 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (ndiDiscoveryManager != null) {
             ndiDiscoveryManager.stopDiscovery();
         }
+        // kept running in onPause while the window was still visible, e.g. next to another app
+        if (!playingInBackground) {
+            pauseStream();
+        }
     }
 
     @Override
@@ -1179,7 +1221,10 @@ public class StreamVideoActivity extends AppCompatActivity {
             return;
         }
 
-        startStream();
+        // still running when it was only paused next to another app
+        if (runner == null) {
+            startStream();
+        }
     }
 
     private void startStream() {
@@ -1211,6 +1256,18 @@ public class StreamVideoActivity extends AppCompatActivity {
         dismissToolSettings();
         dismissStats();
 
+        // Next to another app that has the focus, the stream stays on screen. Should the window go away, onStop
+        // stops it.
+        if (isInMultiWindowMode()) {
+            return;
+        }
+        pauseStream();
+    }
+
+    /**
+     * Stops the stream once it is out of sight, apart from audio playing with the screen off.
+     */
+    private void pauseStream() {
         // A source without video keeps playing while the screen is off, there is nothing to watch anyway
         if (runner != null && playsAudioOnlyWithScreenOff()) {
             playingInBackground = true;
@@ -1222,6 +1279,54 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (runner != null) {
             runner.stopStream();
             runner = null;
+        }
+    }
+
+    /**
+     * Leaves only the top bar in a window too low for both bars. The tools come back with a larger window.
+     * Follows the laid out height, as resizing a split screen or pop-up window does not always report a new
+     * configuration.
+     */
+    private void initCompactHud() {
+        View root = viewBinding.getRoot();
+        root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop) {
+                // not while the layout pass is still running
+                view.post(this::applyCompactHud);
+            }
+        });
+    }
+
+    private void applyCompactHud() {
+        View root = viewBinding.getRoot();
+        float heightDp = (root.getHeight() - root.getPaddingTop() - root.getPaddingBottom())
+                / getResources().getDisplayMetrics().density;
+        boolean compact = root.getHeight() > 0 && heightDp < COMPACT_HUD_MAX_HEIGHT_DP;
+        int visibility = compact ? View.GONE : View.VISIBLE;
+        if (viewBinding.bottomBar.getVisibility() != visibility) {
+            viewBinding.bottomBar.setVisibility(visibility);
+        }
+    }
+
+    /**
+     * The only variant Android 7.1 calls; from Android 8 the one with the configuration calls this one.
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode);
+        applyOrientationLock();
+    }
+
+    /**
+     * Keeps the full screen in landscape, but lets a split screen or pop-up window take any shape. With the lock
+     * One UI stopped the split screen divider where the stream's window became a square.
+     */
+    private void applyOrientationLock() {
+        int orientation = isInMultiWindowMode() ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        if (getRequestedOrientation() != orientation) {
+            setRequestedOrientation(orientation);
         }
     }
 
@@ -1271,6 +1376,14 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (sourceName.equals(videoSource.getSourceName())) {
             return;
         }
+        switchNdiSource(source);
+    }
+
+    /**
+     * Shows another NDI source in place of the current one, keeping the screen and its tools.
+     */
+    private void switchNdiSource(NdiSource source) {
+        String sourceName = source.getSourceName();
         videoSource = source;
         // a new runner, e.g. after the screen was off, connects to it as well
         MainActivity.selectVideoSource(source);
