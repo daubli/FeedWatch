@@ -23,6 +23,9 @@ monitoring tools of a field monitor. The same app also runs on [Android TV](#and
 - **NDI® High Bandwidth** sources from the network. NDI® can be network-intensive, so a **USB-C Ethernet adapter** is
   strongly recommended.
 - **Additional NDI® senders** outside mDNS discovery can be added by their IP address in the Settings.
+- **NDI® Discovery Server**: enter one or more servers in the Settings to find senders through them in addition to
+  mDNS, e.g. on a network that filters multicast. The NDI® library reads the server when the app starts, so the app
+  offers a restart after a change.
 - **Low Bandwidth Mode** uses the NDI® proxy stream instead of full resolution, for phones on Wi-Fi.
 - **UVC capture cards**, such as USB HDMI grabbers, show up as sources as soon as they are plugged in. See
   [Which UVC capture cards work?](#which-uvc-capture-cards-work)
@@ -51,6 +54,15 @@ Tap a tool button to turn the tool on or off, long-press it for its settings.
 - **Stream statistics**: frame rates, dropped and skipped frames, bandwidth and audio buffer, updated twice a second.
   For UVC sources also the data rate and the time to copy a frame.
 - **Viewer mode**: only the picture, with the close and audio buttons.
+- **Touch lock**: the lock at the end of the top bar blocks all touches on the stream, the back gesture included, e.g.
+  while the phone sits on a rig. A touch only brings up the lock; hold it for a second to unlock.
+- **Split screen, pop-up window and picture-in-picture**: the stream can sit next to the source list in a split screen
+  or a pop-up window, and a source picked in the list switches the open stream. When you leave the app, e.g. with the
+  home button, the stream shrinks into a picture-in-picture window (Android 8 and newer) that shows only the picture
+  and the tally.
+- **Receiver control**: with an NDI® Discovery Server set, FeedWatch registers there as a receiver under the device's
+  name. Controllers such as NDI® Discovery see which source it shows and can switch it to another source or disconnect
+  it. Two switches in the Settings turn the advertising and the control off.
 
 ### Android TV
 
@@ -62,6 +74,8 @@ NDI® monitor.
 - **In the stream**, OK or an arrow key brings up the monitoring tools, long-press OK opens a tool's settings, and Back
   hides the tools before it closes the stream.
 - **In the source list**, long-press OK to set the default source. Any key cancels its countdown.
+- **Touch lock and picture-in-picture** are for phones and tablets. A TV has no touch lock, and the stream keeps the
+  TV's own behavior when the app is left.
 
 Tested on a Philips TV with Android 12. The APK is the same as for phones; install it on the TV by sideloading.
 
@@ -125,7 +139,8 @@ Wi-Fi, turn on **Low Bandwidth Mode** to receive the sender's proxy stream inste
 ### My NDI® sender does not show up in the source list
 
 Sources are found by mDNS. Some networks, especially Wi-Fi networks with multicast filtering, do not pass mDNS traffic.
-Add the sender by its IP address in the Settings.
+Add the sender by its IP address in the Settings, or, if the network has an NDI® Discovery Server, enter the server
+there.
 
 ### Which UVC capture cards work?
 
