@@ -1,9 +1,13 @@
 package de.daubli.feedwatch.ndi;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -103,18 +107,32 @@ public final class NdiConfig {
         File file = new File(dir, FILE_NAME);
         String settings = settings(discoveryServers, machineName);
         try {
-            if (file.isFile() && settings.equals(new String(Files.readAllBytes(file.toPath()),
-                    StandardCharsets.UTF_8))) {
+            if (file.isFile() && settings.equals(read(file))) {
                 return dir;
             }
             if (!dir.isDirectory() && !dir.mkdirs()) {
                 throw new IOException("Could not create " + dir);
             }
-            Files.write(file.toPath(), settings.getBytes(StandardCharsets.UTF_8));
+            try (OutputStream out = new FileOutputStream(file)) {
+                out.write(settings.getBytes(StandardCharsets.UTF_8));
+            }
             return dir;
         } catch (IOException e) {
             LOG.log(Level.WARNING, "NDI settings not written, the library uses its defaults", e);
             return null;
         }
+    }
+
+    // java.nio.file only arrived with Android 8, and the app runs on 7.1
+    private static String read(File file) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                bytes.write(buffer, 0, count);
+            }
+        }
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 }
