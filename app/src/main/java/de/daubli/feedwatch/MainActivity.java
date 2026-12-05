@@ -622,6 +622,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void beginStreaming() {
+        StreamVideoActivity stream = RemoteSourceHandler.getStreamActivity();
+        if (stream != null && stream.showSourceWhileFloating()) {
+            return;
+        }
         // an open stream, e.g. in a pop-up window next to this list, takes the source instead of a second one
         Intent streamingIntent = new Intent(this, StreamVideoActivity.class);
         startActivity(streamingIntent);

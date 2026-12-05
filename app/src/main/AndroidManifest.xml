@@ -55,6 +55,7 @@
 				android:launchMode="singleTask"
 				android:taskAffinity="de.daubli.feedwatch.stream"
 				android:autoRemoveFromRecents="true"
+				android:supportsPictureInPicture="true"
 				android:resizeableActivity="true"
 				android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
 				android:theme="@style/Theme.FeedWatch.Fullscreen"

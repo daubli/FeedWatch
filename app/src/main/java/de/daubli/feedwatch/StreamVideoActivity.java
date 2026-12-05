@@ -1,6 +1,8 @@
 package de.daubli.feedwatch;
 
+import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
@@ -12,6 +14,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.Rational;
 import android.view.*;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -95,7 +98,7 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     private boolean audioOnlyShown;
 
-    // unlike lastVideoWidth also set in viewer mode
+    // a frame arrived, even when its size did not change
     private boolean videoReceived;
 
     private boolean audioReceived;
@@ -120,6 +123,17 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     private Runnable hideLockCallback;
 
+    // a phone or tablet shrinks the stream to a floating window when it is left, a TV keeps its own behavior
+    private boolean pipAvailable;
+
+    // the close button or a controller ended the stream, the activity finishes once the runner has stopped
+    private boolean closing;
+
+    // the overlays hidden for the floating window, with the visibility each had before
+    private final List<View> pipHiddenViews = new ArrayList<>();
+
+    private final List<Integer> pipHiddenVisibilities = new ArrayList<>();
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -140,6 +154,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         } else {
             initSavedState();
         }
+        initPictureInPicture();
         applyOrientationLock();
         initCompactHud();
         showMenuAndScheduleHide();
@@ -148,6 +163,10 @@ public class StreamVideoActivity extends AppCompatActivity {
         // e.g. recreated for the lock screen's orientation
         if (lockAvailable && savedInstanceState != null && savedInstanceState.getBoolean(STATE_LOCKED)) {
             setLocked(true);
+        }
+        // recreated in the floating window, e.g. for a USB camera picked in the source list: no mode change follows
+        if (isInPictureInPictureModeCompat()) {
+            enterPictureOnly();
         }
     }
 
@@ -158,6 +177,20 @@ public class StreamVideoActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         showSource(intent);
+    }
+
+    /**
+     * Takes the selected source while the stream floats in picture-in-picture: starting the activity for it would
+     * bring the stream back to full screen.
+     *
+     * @return false when the stream is not floating, it is then started as usual
+     */
+    boolean showSourceWhileFloating() {
+        if (isFinishing() || !isInPictureInPictureModeCompat()) {
+            return false;
+        }
+        showSource(new Intent(this, StreamVideoActivity.class));
+        return true;
     }
 
     private void showSource(Intent intent) {
@@ -283,6 +316,10 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     private void showMenuAndScheduleHide() {
+        // the floating window only shows the picture, e.g. when a source is picked while it floats
+        if (isInPictureInPictureModeCompat()) {
+            return;
+        }
         // while locked only the lock comes up
         if (locked) {
             showLock();
@@ -1042,13 +1079,18 @@ public class StreamVideoActivity extends AppCompatActivity {
      */
     public void onVideoFormat(int width, int height, float frameRate, String format) {
         videoReceived = true;
-        if (viewerMode) {
-            return;
-        }
         if (width != lastVideoWidth || height != lastVideoHeight) {
             lastVideoWidth = width;
             lastVideoHeight = height;
+            // the floating window takes the shape of the picture
+            updatePictureInPictureParams();
+            if (viewerMode) {
+                return;
+            }
             viewBinding.resolutionChip.setText(String.format(Locale.US, "%d×%d", width, height));
+        }
+        if (viewerMode) {
+            return;
         }
         if (frameRate != lastFrameRate) {
             lastFrameRate = frameRate;
@@ -1154,6 +1196,9 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     private void closeVideoActivity() {
+        closing = true;
+        // leaving now must not shrink a closing stream into the floating window
+        updatePictureInPictureParams();
         if (runner != null) {
             runner.shutdown();
         } else {
@@ -1190,6 +1235,10 @@ public class StreamVideoActivity extends AppCompatActivity {
             }
             ndiDiscoveryManager.startDiscovery();
         }
+        // The floating window is shown again, e.g. after the screen was off, without being resumed.
+        if (isInPictureInPictureModeCompat()) {
+            resumeStream();
+        }
     }
 
     @Override
@@ -1208,7 +1257,13 @@ public class StreamVideoActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumeStream();
+    }
 
+    /**
+     * Shows the stream again once it is on screen.
+     */
+    private void resumeStream() {
         if (playingInBackground) {
             // the stream kept playing while the screen was off
             playingInBackground = false;
@@ -1237,6 +1292,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         } else {
             finish();
         }
+        updatePictureInPictureParams();
     }
 
     /**
@@ -1256,9 +1312,9 @@ public class StreamVideoActivity extends AppCompatActivity {
         dismissToolSettings();
         dismissStats();
 
-        // Next to another app that has the focus, the stream stays on screen. Should the window go away, onStop
-        // stops it.
-        if (isInMultiWindowMode()) {
+        // In the floating window, or next to another app that has the focus, the stream stays on screen.
+        // Should the window go away, onStop stops it.
+        if (isInMultiWindowMode() || isInPictureInPictureModeCompat()) {
             return;
         }
         pauseStream();
@@ -1279,7 +1335,80 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (runner != null) {
             runner.stopStream();
             runner = null;
+            updatePictureInPictureParams();
         }
+    }
+
+    private void initPictureInPicture() {
+        pipAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+        updatePictureInPictureParams();
+    }
+
+    private void updatePictureInPictureParams() {
+        if (!pipAvailable || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        try {
+            setPictureInPictureParams(buildPictureInPictureParams());
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            Log.w(TAG, "Picture-in-picture parameters rejected", e);
+        }
+    }
+
+    private PictureInPictureParams buildPictureInPictureParams() {
+        PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
+                .setAspectRatio(pictureAspectRatio());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12 shrinks the stream into the window by itself when it is left, a smooth transition
+            builder.setAutoEnterEnabled(canFloat());
+            // video looks better faded than stretched while the window is resized
+            builder.setSeamlessResizeEnabled(false);
+        }
+        return builder.build();
+    }
+
+    /**
+     * @return true while there is a stream to show in the floating window
+     */
+    private boolean canFloat() {
+        return runner != null && !closing && !isFinishing();
+    }
+
+    /**
+     * The picture's shape, 16:9 until the first frame, within the range Android allows for the floating window.
+     */
+    private Rational pictureAspectRatio() {
+        if (lastVideoWidth <= 0 || lastVideoHeight <= 0) {
+            return new Rational(16, 9);
+        }
+        float ratio = (float) lastVideoWidth / lastVideoHeight;
+        if (ratio > 2.39f) {
+            return new Rational(239, 100);
+        }
+        if (ratio < 1 / 2.39f) {
+            return new Rational(100, 239);
+        }
+        return new Rational(lastVideoWidth, lastVideoHeight);
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // before Android 12 the window has to be asked for when the app is left, e.g. with the home button
+        if (pipAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && canFloat() && !isInMultiWindowMode()) {
+            try {
+                enterPictureInPictureMode(buildPictureInPictureParams());
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                Log.w(TAG, "Picture-in-picture not entered", e);
+            }
+        }
+    }
+
+    private boolean isInPictureInPictureModeCompat() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode();
     }
 
     /**
@@ -1327,6 +1456,70 @@ public class StreamVideoActivity extends AppCompatActivity {
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
         if (getRequestedOrientation() != orientation) {
             setRequestedOrientation(orientation);
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (isInPictureInPictureMode) {
+            enterPictureOnly();
+            return;
+        }
+        leavePictureOnly();
+        // closed with the window's own close button rather than expanded: the stream stopped in onStop already
+        if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+            // audio may still play from the screen being off, onDestroy only releases a stream that is not finished
+            if (playingInBackground) {
+                playingInBackground = false;
+                AudioPlaybackService.stop(this);
+            }
+            if (runner != null) {
+                runner.stopStream();
+                runner = null;
+            }
+            finish();
+        }
+    }
+
+    /**
+     * Hides everything but the picture and the tally, the floating window is too small for controls and scopes.
+     */
+    private void enterPictureOnly() {
+        dismissToolSettings();
+        dismissStats();
+        menuHandler.removeCallbacks(hideMenuCallback);
+        if (hideLockCallback != null) {
+            menuHandler.removeCallbacks(hideLockCallback);
+        }
+        hudShown = false;
+        View[] views = {viewBinding.hudLayout, viewBinding.lockBar, viewBinding.waveformMonitorView,
+                viewBinding.vectorscopeView};
+        pipHiddenViews.clear();
+        pipHiddenVisibilities.clear();
+        for (View view : views) {
+            view.animate().cancel();
+            pipHiddenViews.add(view);
+            pipHiddenVisibilities.add(view.getVisibility());
+            view.setVisibility(View.GONE);
+        }
+    }
+
+    private void leavePictureOnly() {
+        for (int i = 0; i < pipHiddenViews.size(); i++) {
+            View view = pipHiddenViews.get(i);
+            // the HUD and the lock come back with their own fade
+            if (view == viewBinding.hudLayout || view == viewBinding.lockBar) {
+                continue;
+            }
+            view.setVisibility(pipHiddenVisibilities.get(i));
+        }
+        pipHiddenViews.clear();
+        pipHiddenVisibilities.clear();
+        viewBinding.hudLayout.setAlpha(1f);
+        viewBinding.lockBar.setAlpha(1f);
+        if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+            showMenuAndScheduleHide();
         }
     }
 
