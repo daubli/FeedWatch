@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.function.ToIntFunction;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
 import androidx.lifecycle.Lifecycle;
@@ -1313,8 +1314,9 @@ public class StreamVideoActivity extends AppCompatActivity {
         dismissStats();
 
         // In the floating window, or next to another app that has the focus, the stream stays on screen.
-        // Should the window go away, onStop stops it.
-        if (isInMultiWindowMode() || isInPictureInPictureModeCompat()) {
+        // Should the window go away, onStop stops it. A stream that can float keeps running too: when the app is
+        // left, Android pauses it before it reports the floating window (seen on a Samsung M31 with Android 12).
+        if (isInMultiWindowMode() || isInPictureInPictureModeCompat() || (pipAvailable && canFloat())) {
             return;
         }
         pauseStream();
@@ -1357,6 +1359,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private PictureInPictureParams buildPictureInPictureParams() {
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                 .setAspectRatio(pictureAspectRatio());
