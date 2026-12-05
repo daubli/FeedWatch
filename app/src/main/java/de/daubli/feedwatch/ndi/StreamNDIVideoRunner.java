@@ -244,9 +244,12 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
     public void switchSource(NdiSource source) {
         ndiSource = source;
         synchronized (receiverLock) {
-            // A receiver of our own, taken when the advertised one was not handed back in time, is not the one the
-            // controller switched; it follows the controller too.
-            if (receiver != null && remoteReceiver == null) {
+            // The advertised receiver is already there when a controller switched it, but not for a source picked
+            // in the source list. A receiver of our own, taken when the advertised one was not handed back in time,
+            // is not the one the controller switched; it follows the controller too.
+            if (receiver != null && remoteReceiver != null) {
+                remoteReceiver.switchSource(receiver, source);
+            } else if (receiver != null) {
                 receiver.connect(source);
             }
         }

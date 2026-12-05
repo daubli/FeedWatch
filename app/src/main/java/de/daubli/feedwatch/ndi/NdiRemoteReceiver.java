@@ -157,6 +157,17 @@ public final class NdiRemoteReceiver {
     }
 
     /**
+     * Connects the receiver a stream holds to another source, e.g. one picked in the source list while the stream
+     * is open. Nothing happens if a controller connected it there already.
+     */
+    public synchronized void switchSource(NdiReceiver receiver, NdiSource source) {
+        if (!leased || receiver != this.receiver || source.getSourceName().equals(sourceName)) {
+            return;
+        }
+        connect(source);
+    }
+
+    /**
      * Hands the receiver back once the stream no longer uses it, it disconnects from the source.
      */
     public synchronized void release(NdiReceiver receiver) {
