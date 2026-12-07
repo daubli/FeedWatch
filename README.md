@@ -157,11 +157,6 @@ needs its power cycled.
 
 Another app that opens USB cameras when they are attached can hold the card. Close it or keep it from opening the card.
 
-## Project status
-
-This app is in an early development phase and not fully tested. It may not always run stable, and there may be UI or
-performance glitches. Bug reports are welcome in the [issues](https://github.com/daubli/FeedWatch/issues).
-
 ## License
 
 This project is licensed under the Apache License 2.0. See the included [LICENSE](LICENSE) file.
