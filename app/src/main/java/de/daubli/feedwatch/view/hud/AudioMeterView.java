@@ -144,7 +144,8 @@ public class AudioMeterView extends View {
     }
 
     private static int colorFor(int segment, int segments) {
-        float db = MIN_DB + (segment + 1f) / segments * -MIN_DB;
+        // by the middle of the segment: by its top a level right at the limit already lit the first segment above it
+        float db = MIN_DB + (segment + 0.5f) / segments * -MIN_DB;
         if (db > CLIP_DB) {
             return COLOR_CLIP;
         }
