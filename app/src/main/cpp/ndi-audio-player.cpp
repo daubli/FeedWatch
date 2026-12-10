@@ -77,6 +77,12 @@ void raisePeak(std::atomic<float> &peak, float value) {
     }
 }
 
+void addTo(std::atomic<double> &sum, double value) {
+    double current = sum.load(std::memory_order_relaxed);
+    while (!sum.compare_exchange_weak(current, current + value, std::memory_order_relaxed)) {
+    }
+}
+
 float clampSample(float value) {
     return fminf(fmaxf(value, -1.f), 1.f);
 }
@@ -357,6 +363,8 @@ public:
 
         float peakLeft = 0.f;
         float peakRight = 0.f;
+        double squaresLeft = 0.;
+        double squaresRight = 0.;
         int32_t position = 0;
         for (int32_t i = 0; i < numFrames; i++) {
             auto t = (float) phase;
@@ -367,6 +375,8 @@ public:
             r = clampSample(r);
             peakLeft = fmaxf(peakLeft, fabsf(l));
             peakRight = fmaxf(peakRight, fabsf(r));
+            squaresLeft += l * l;
+            squaresRight += r * r;
             out[2 * i] = l;
             out[2 * i + 1] = r;
 
@@ -382,6 +392,9 @@ public:
 
         raisePeak(this->peakLeft, peakLeft);
         raisePeak(this->peakRight, peakRight);
+        addTo(this->squaresLeft, squaresLeft);
+        addTo(this->squaresRight, squaresRight);
+        squaredFrames.fetch_add(numFrames, std::memory_order_relaxed);
 
         // seqlock: readers retry while the sequence is odd or changed
         playSequence.fetch_add(1, std::memory_order_relaxed);
@@ -426,9 +439,18 @@ public:
         }
     }
 
-    void takePeaks(float &left, float &right) {
-        left = peakLeft.exchange(0.f, std::memory_order_relaxed);
-        right = peakRight.exchange(0.f, std::memory_order_relaxed);
+    /**
+     * The peak levels and the mean square of the samples played since the last call. A callback running at the same
+     * time may count towards the next call in part, which the meter's smoothing hides.
+     */
+    void takeLevels(float levels[4]) {
+        levels[0] = peakLeft.exchange(0.f, std::memory_order_relaxed);
+        levels[1] = peakRight.exchange(0.f, std::memory_order_relaxed);
+        int64_t frames = squaredFrames.exchange(0, std::memory_order_relaxed);
+        double left = squaresLeft.exchange(0., std::memory_order_relaxed);
+        double right = squaresRight.exchange(0., std::memory_order_relaxed);
+        levels[2] = frames > 0 ? (float) std::min(1., left / (double) frames) : 0.f;
+        levels[3] = frames > 0 ? (float) std::min(1., right / (double) frames) : 0.f;
     }
 
     bool isReceiving() const {
@@ -656,6 +678,9 @@ private:
 
     std::atomic<float> peakLeft{0.f};
     std::atomic<float> peakRight{0.f};
+    std::atomic<double> squaresLeft{0.};
+    std::atomic<double> squaresRight{0.};
+    std::atomic<int64_t> squaredFrames{0};
     std::atomic<float> gain{1.f};
 
     std::atomic<uint32_t> playSequence{0};
@@ -704,11 +729,11 @@ extern "C" {
     }
 
     JNIEXPORT void JNICALL
-    Java_de_daubli_feedwatch_ndi_NdiAudioPlayer_takePeaks(JNIEnv *env, jclass jClazz, jlong pPlayer,
-            jfloatArray jPeaks) {
-        float peaks[2];
-        reinterpret_cast<AudioPlayer *>(pPlayer)->takePeaks(peaks[0], peaks[1]);
-        env->SetFloatArrayRegion(jPeaks, 0, 2, peaks);
+    Java_de_daubli_feedwatch_ndi_NdiAudioPlayer_takeLevels(JNIEnv *env, jclass jClazz, jlong pPlayer,
+            jfloatArray jLevels) {
+        float levels[4];
+        reinterpret_cast<AudioPlayer *>(pPlayer)->takeLevels(levels);
+        env->SetFloatArrayRegion(jLevels, 0, 4, levels);
     }
 
     JNIEXPORT jboolean JNICALL

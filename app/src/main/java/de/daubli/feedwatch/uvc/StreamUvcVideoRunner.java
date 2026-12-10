@@ -139,7 +139,8 @@ public class StreamUvcVideoRunner extends Thread implements StreamVideoRunner {
         this.framingHelperOverlayView = binding.framingHelperOverlayView;
         this.activity = activity;
         this.audioPlayer = new UvcAudioPlayer(activity,
-                (left, right) -> mainHandler.post(() -> activity.onAudioLevels(left, right, true)));
+                (peakLeft, peakRight, meanSquareLeft, meanSquareRight) -> mainHandler.post(
+                        () -> activity.onAudioLevels(peakLeft, peakRight, meanSquareLeft, meanSquareRight, true)));
         openGLVideoView.setOnVideoRectChangedListener(framingHelperOverlayView::setFramingRect);
     }
 

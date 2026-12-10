@@ -44,10 +44,11 @@ public class NdiAudioPlayer implements AutoCloseable {
     }
 
     /**
-     * Writes the left and right peak levels (0..1) since the last call into {@code peaks}.
+     * Writes the left and right peak levels (0..1) and the left and right mean square of the samples (0..1) played
+     * since the last call into {@code levels}, in this order.
      */
-    public void takePeaks(float[] peaks) {
-        takePeaks(instancePointer, peaks);
+    public void takeLevels(float[] levels) {
+        takeLevels(instancePointer, levels);
     }
 
     /**
@@ -90,7 +91,7 @@ public class NdiAudioPlayer implements AutoCloseable {
 
     private static native void limitBufferForVideo(long pPlayer);
 
-    private static native void takePeaks(long pPlayer, float[] peaks);
+    private static native void takeLevels(long pPlayer, float[] levels);
 
     private static native boolean isReceiving(long pPlayer);
 

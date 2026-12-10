@@ -15,8 +15,8 @@ import android.util.Log;
 import androidx.core.content.ContextCompat;
 
 /**
- * Plays the audio that a UVC capture card exposes as a USB audio input and reports peak levels
- * for the audio meter.
+ * Plays the audio that a UVC capture card exposes as a USB audio input and reports peak and
+ * average levels for the audio meter.
  *
  * <p>The card's audio interfaces stay with the kernel driver (only the video interface is
  * claimed for UVC), so the audio arrives through Android's normal recording path. The USB input
@@ -36,7 +36,10 @@ public class UvcAudioPlayer {
     private static final long PREVIOUS_SESSION_TIMEOUT_MS = 1000;
 
     public interface LevelListener {
-        void onLevels(float left, float right);
+        /**
+         * Called for every read with the peak levels and the mean square of its samples, all 0..1.
+         */
+        void onLevels(float peakLeft, float peakRight, float meanSquareLeft, float meanSquareRight);
     }
 
     private final Context context;
@@ -195,8 +198,12 @@ public class UvcAudioPlayer {
 
             float peakLeft = 0f;
             float peakRight = 0f;
+            double squaresLeft = 0;
+            double squaresRight = 0;
+            int frames;
 
             if (channelCount == 2) {
+                frames = count / 2;
                 for (int i = 0; i + 1 < count; i += 2) {
                     float left = Math.abs(samples[i]) / 32768f;
                     float right = Math.abs(samples[i + 1]) / 32768f;
@@ -206,18 +213,26 @@ public class UvcAudioPlayer {
                     if (right > peakRight) {
                         peakRight = right;
                     }
+                    squaresLeft += left * left;
+                    squaresRight += right * right;
                 }
             } else {
+                frames = count;
                 for (int i = 0; i < count; i++) {
                     float value = Math.abs(samples[i]) / 32768f;
                     if (value > peakLeft) {
                         peakLeft = value;
                     }
+                    squaresLeft += value * value;
                 }
                 peakRight = peakLeft;
+                squaresRight = squaresLeft;
+            }
+            if (frames == 0) {
+                return;
             }
 
-            listener.onLevels(peakLeft, peakRight);
+            listener.onLevels(peakLeft, peakRight, (float) (squaresLeft / frames), (float) (squaresRight / frames));
         }
 
         private void close() {

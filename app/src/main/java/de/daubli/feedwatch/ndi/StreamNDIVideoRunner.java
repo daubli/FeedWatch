@@ -91,7 +91,7 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
     // time from audio arriving to hearing it, -1 while unknown
     private long audioLatencyNanos = -1;
 
-    private final float[] audioPeaks = new float[2];
+    private final float[] audioLevels = new float[4];
 
     private Choreographer choreographer;
 
@@ -393,8 +393,9 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
 
             long delayNanos = 0;
             if (audioEnabled) {
-                audioPlayer.takePeaks(audioPeaks);
-                activity.onAudioLevels(audioPeaks[0], audioPeaks[1], audioPlayer.isReceiving());
+                audioPlayer.takeLevels(audioLevels);
+                activity.onAudioLevels(audioLevels[0], audioLevels[1], audioLevels[2], audioLevels[3],
+                        audioPlayer.isReceiving());
                 delayNanos = updateAudioLatency();
             }
 

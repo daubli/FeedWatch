@@ -1173,14 +1173,16 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     /**
-     * Called on the main thread once per display frame with linear peak levels (0..1).
+     * Called on the main thread once per display frame or audio buffer with the linear peak levels and the mean square
+     * of the samples since the last call, all 0..1.
      *
      * @param receiving whether audio of the source has arrived
      */
-    public void onAudioLevels(float left, float right, boolean receiving) {
+    public void onAudioLevels(float peakLeft, float peakRight, float meanSquareLeft, float meanSquareRight,
+            boolean receiving) {
         audioReceived = receiving;
         if (hudShown) {
-            viewBinding.audioMeterView.setLevels(left, right);
+            viewBinding.audioMeterView.setLevels(peakLeft, peakRight);
         }
         // until the first video frame the resolution chip says there is no signal, audio is a signal too
         if (receiving && !audioOnlyShown && lastVideoWidth == 0 && !viewerMode) {
