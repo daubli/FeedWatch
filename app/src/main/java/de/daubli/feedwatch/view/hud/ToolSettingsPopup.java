@@ -127,6 +127,14 @@ public class ToolSettingsPopup {
     }
 
     /**
+     * The default parameters would let a row fill the popup's width: the popup, sized to its content, would then
+     * leave the row's own width out and come out too narrow for it.
+     */
+    private static LinearLayout.LayoutParams wrappingRowParams() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    /**
      * Adds a section with the given choices, one of them selected.
      */
     public ToolSettingsPopup addChoices(CharSequence label, List<Choice> choices, int selected,
@@ -197,7 +205,7 @@ public class ToolSettingsPopup {
         if (columnViews == null) {
             LinearLayout row = new LinearLayout(content.getContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
-            sections.addView(row);
+            sections.addView(row, wrappingRowParams());
 
             float density = section.getResources().getDisplayMetrics().density;
             columnViews = new ViewGroup[columns];
@@ -278,7 +286,7 @@ public class ToolSettingsPopup {
         int y = Math.max(margin, location[1] - height - gap);
         boolean keyNavigation = !anchor.isInTouchMode();
         window.setFocusable(keyNavigation);
-        window.showAtLocation(anchor, Gravity.TOP | Gravity.START, x, y);
+        showAt(anchor, x, y);
         if (keyNavigation && initialFocus != null) {
             initialFocus.requestFocus();
         }
@@ -302,6 +310,16 @@ public class ToolSettingsPopup {
         int alignedRight = location[0] + anchor.getWidth() - width;
         int x = Math.max(margin, Math.min(alignedRight, windowWidth - width - margin));
         int y = location[1] + anchor.getHeight() + gap;
+        showAt(anchor, x, y);
+    }
+
+    /**
+     * Shows the window in the size its content measured. A window that wraps its content is first given the width of
+     * a dialog, and wider only when the content cannot fit at all: choices that can wrap their text were squeezed.
+     */
+    private void showAt(View anchor, int x, int y) {
+        window.setWidth(content.getMeasuredWidth());
+        window.setHeight(content.getMeasuredHeight());
         window.showAtLocation(anchor, Gravity.TOP | Gravity.START, x, y);
     }
 
