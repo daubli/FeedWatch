@@ -11,21 +11,33 @@ import androidx.core.content.res.ResourcesCompat;
 import de.daubli.feedwatch.R;
 
 /**
- * Horizontal stereo peak meter with peak hold, styled like the segmented meters on field monitors.
+ * Horizontal stereo meter, styled like the segmented meters on field monitors. It shows either the sample peaks in
+ * dBFS with peak hold, or the average level with the ballistics of a VU meter.
  */
 public class AudioMeterView extends View {
 
-    private static final float MIN_DB = -48f;
+    /**
+     * 0 VU at -20 dBFS (SMPTE RP 155), where the NDI level SMPTE plays NDI's reference level.
+     */
+    public static final int DEFAULT_VU_REFERENCE_DBFS = -20;
 
-    private static final float WARN_DB = -18f;
+    private static final Scale PEAK_SCALE = new Scale(-48f, 0f, -18f, -6f);
 
-    private static final float CLIP_DB = -6f;
+    // a VU meter's scale, red above 0 VU
+    private static final Scale VU_SCALE = new Scale(-20f, 3f, 0f, 0f);
 
     private static final float DECAY_DB_PER_SEC = 24f;
 
     private static final float PEAK_FALL_DB_PER_SEC = 18f;
 
     private static final long PEAK_HOLD_MS = 1200;
+
+    // A VU needle reaches 99 % of a steady tone in 300 ms and falls back as fast. The mean square is smoothed, its
+    // root reaches 99 % when the mean square reaches 98 %: 300 ms / ln(50).
+    private static final float VU_TIME_CONSTANT_SEC = 0.077f;
+
+    // levels from longer ago than this are not smoothed into the new ones, e.g. after the meter was hidden
+    private static final float MAX_SMOOTHING_GAP_SEC = 0.5f;
 
     private static final int COLOR_OK = 0xFF2DBE4E;
 
@@ -35,13 +47,24 @@ public class AudioMeterView extends View {
 
     private static final int COLOR_UNLIT = 0x26FFFFFF;
 
+    // the unlit segments of the warning and clipping zones keep a trace of their color, so the scale can be read
+    private static final int UNLIT_ZONE_ALPHA = 0x40;
+
     private static final String[] LABELS = {"L", "R"};
 
-    private final float[] levelDb = {MIN_DB, MIN_DB};
+    private AudioMeterMode mode = AudioMeterMode.PEAK;
 
-    private final float[] peakDb = {MIN_DB, MIN_DB};
+    private Scale scale = PEAK_SCALE;
+
+    private float vuReferenceDbfs = DEFAULT_VU_REFERENCE_DBFS;
+
+    private final float[] levelDb = new float[2];
+
+    private final float[] peakDb = new float[2];
 
     private final long[] peakTime = new long[2];
+
+    private final float[] meanSquare = new float[2];
 
     private long lastUpdate;
 
@@ -76,86 +99,156 @@ public class AudioMeterView extends View {
         labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10,
                 getResources().getDisplayMetrics()));
         labelPaint.setTypeface(ResourcesCompat.getFont(context, R.font.public_sans_semibold));
+
+        reset();
     }
 
-    /**
-     * Feeds the latest linear peak levels (0..1). Call once per display frame.
-     */
-    public void setLevels(float left, float right) {
-        long now = SystemClock.uptimeMillis();
-        float dt = lastUpdate == 0 ? 0 : (now - lastUpdate) / 1000f;
-        lastUpdate = now;
-
-        applyLevel(0, left, now, dt);
-        applyLevel(1, right, now, dt);
+    public void setMode(AudioMeterMode mode) {
+        if (mode == this.mode) {
+            return;
+        }
+        this.mode = mode;
+        scale = mode == AudioMeterMode.VU ? VU_SCALE : PEAK_SCALE;
+        reset();
         invalidate();
     }
 
-    private void applyLevel(int channel, float linear, long now, float dt) {
-        float db = toDb(linear);
+    /**
+     * @param dbfs the level that is shown as 0 VU, a negative number
+     */
+    public void setVuReference(int dbfs) {
+        vuReferenceDbfs = dbfs;
+    }
+
+    private void reset() {
+        for (int channel = 0; channel < 2; channel++) {
+            levelDb[channel] = scale.minDb;
+            peakDb[channel] = scale.minDb;
+            peakTime[channel] = 0;
+            meanSquare[channel] = 0f;
+        }
+        lastUpdate = 0;
+    }
+
+    /**
+     * Feeds the linear peak levels and the mean square of the samples since the last call, all 0..1. Call it once
+     * per display frame or audio buffer.
+     */
+    public void setLevels(float peakLeft, float peakRight, float meanSquareLeft, float meanSquareRight) {
+        long now = SystemClock.uptimeMillis();
+        float dt = lastUpdate == 0 ? Float.MAX_VALUE : (now - lastUpdate) / 1000f;
+        lastUpdate = now;
+
+        if (mode == AudioMeterMode.VU) {
+            applyVuLevel(0, meanSquareLeft, dt);
+            applyVuLevel(1, meanSquareRight, dt);
+        } else {
+            float decayDt = dt > MAX_SMOOTHING_GAP_SEC ? MAX_SMOOTHING_GAP_SEC : dt;
+            applyPeakLevel(0, peakLeft, now, decayDt);
+            applyPeakLevel(1, peakRight, now, decayDt);
+        }
+        invalidate();
+    }
+
+    private void applyPeakLevel(int channel, float linear, long now, float dt) {
+        float db = linear <= 0f ? scale.minDb : clampToScale((float) (20.0 * Math.log10(linear)));
         levelDb[channel] = Math.max(db, levelDb[channel] - DECAY_DB_PER_SEC * dt);
 
         if (db >= peakDb[channel]) {
             peakDb[channel] = db;
             peakTime[channel] = now;
         } else if (now - peakTime[channel] > PEAK_HOLD_MS) {
-            peakDb[channel] = Math.max(MIN_DB, peakDb[channel] - PEAK_FALL_DB_PER_SEC * dt);
+            peakDb[channel] = Math.max(scale.minDb, peakDb[channel] - PEAK_FALL_DB_PER_SEC * dt);
         }
     }
 
-    private static float toDb(float linear) {
-        if (linear <= 0f) {
-            return MIN_DB;
-        }
-        return Math.max(MIN_DB, Math.min(0f, (float) (20.0 * Math.log10(linear))));
+    private void applyVuLevel(int channel, float value, float dt) {
+        float weight = dt > MAX_SMOOTHING_GAP_SEC ? 1f : (float) (1.0 - Math.exp(-dt / VU_TIME_CONSTANT_SEC));
+        meanSquare[channel] += (value - meanSquare[channel]) * weight;
+
+        // twice the mean square: a sine reads its peak level, as VU meters are calibrated with a sine
+        float ms = 2f * meanSquare[channel];
+        levelDb[channel] = ms <= 0f ? scale.minDb
+                : clampToScale((float) (10.0 * Math.log10(ms)) - vuReferenceDbfs);
+    }
+
+    private float clampToScale(float db) {
+        return Math.max(scale.minDb, Math.min(scale.maxDb, db));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
 
-        float barLeft = labelWidth;
-        float barWidth = getWidth() - barLeft;
-        float rowHeight = (getHeight() - rowGap) / 2f;
+        float contentLeft = getPaddingLeft();
+        float contentTop = getPaddingTop();
+        float barLeft = contentLeft + labelWidth;
+        float barWidth = getWidth() - getPaddingRight() - barLeft;
+        float rowHeight = (getHeight() - getPaddingTop() - getPaddingBottom() - rowGap) / 2f;
         int segments = (int) ((barWidth + segmentGap) / (segmentWidth + segmentGap));
         if (segments <= 0 || rowHeight <= 0) {
             return;
         }
 
+        boolean peakHold = mode != AudioMeterMode.VU;
         for (int channel = 0; channel < 2; channel++) {
-            float top = channel * (rowHeight + rowGap);
+            float top = contentTop + channel * (rowHeight + rowGap);
             float textY = top + rowHeight / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2f;
-            canvas.drawText(LABELS[channel], 0, textY, labelPaint);
+            canvas.drawText(LABELS[channel], contentLeft, textY, labelPaint);
 
-            int lit = Math.round(fraction(levelDb[channel]) * segments);
-            int peak = Math.round(fraction(peakDb[channel]) * segments) - 1;
+            int lit = Math.round(scale.fraction(levelDb[channel]) * segments);
+            int peak = peakHold ? Math.round(scale.fraction(peakDb[channel]) * segments) - 1 : -1;
 
             for (int i = 0; i < segments; i++) {
                 boolean on = i < lit || (i == peak && peak > 0);
-                segmentPaint.setColor(on ? colorFor(i, segments) : COLOR_UNLIT);
+                segmentPaint.setColor(on ? scale.colorFor(i, segments) : scale.unlitColorFor(i, segments));
                 float left = barLeft + i * (segmentWidth + segmentGap);
                 canvas.drawRect(left, top, left + segmentWidth, top + rowHeight, segmentPaint);
             }
         }
     }
 
-    private static float fraction(float db) {
-        return (db - MIN_DB) / -MIN_DB;
-    }
-
-    private static int colorFor(int segment, int segments) {
-        // by the middle of the segment: by its top a level right at the limit already lit the first segment above it
-        float db = MIN_DB + (segment + 0.5f) / segments * -MIN_DB;
-        if (db > CLIP_DB) {
-            return COLOR_CLIP;
-        }
-        if (db > WARN_DB) {
-            return COLOR_WARN;
-        }
-        return COLOR_OK;
-    }
-
     private float dp(float value) {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
+    }
+
+    private static final class Scale {
+
+        final float minDb;
+
+        final float maxDb;
+
+        // segments above these levels are yellow and red
+        final float warnDb;
+
+        final float clipDb;
+
+        Scale(float minDb, float maxDb, float warnDb, float clipDb) {
+            this.minDb = minDb;
+            this.maxDb = maxDb;
+            this.warnDb = warnDb;
+            this.clipDb = clipDb;
+        }
+
+        float fraction(float db) {
+            return (db - minDb) / (maxDb - minDb);
+        }
+
+        int colorFor(int segment, int segments) {
+            // by the middle of the segment: by its top a tone right at 0 VU already lit the first red one
+            float db = minDb + (segment + 0.5f) / segments * (maxDb - minDb);
+            if (db > clipDb) {
+                return COLOR_CLIP;
+            }
+            if (db > warnDb) {
+                return COLOR_WARN;
+            }
+            return COLOR_OK;
+        }
+
+        int unlitColorFor(int segment, int segments) {
+            int color = colorFor(segment, segments);
+            return color == COLOR_OK ? COLOR_UNLIT : (color & 0x00FFFFFF) | (UNLIT_ZONE_ALPHA << 24);
+        }
     }
 }

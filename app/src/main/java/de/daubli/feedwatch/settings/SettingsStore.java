@@ -11,6 +11,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import de.daubli.feedwatch.ndi.NdiAudioLevel;
+import de.daubli.feedwatch.view.hud.AudioMeterMode;
+import de.daubli.feedwatch.view.hud.AudioMeterView;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusAssistOverlay;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusPeakingColor;
 import de.daubli.feedwatch.view.overlays.framehelper.FrameLines;
@@ -90,6 +92,10 @@ public class SettingsStore {
 
     // followed by the source's NDI name
     private static final String NDI_AUDIO_LEVEL_KEY_PREFIX = "de.daubli.feedwatch.ndi.audio.level.";
+
+    private static final String AUDIO_METER_MODE_KEY = "de.daubli.feedwatch.view.hud.audiometer.mode";
+
+    private static final String AUDIO_METER_VU_REFERENCE_KEY = "de.daubli.feedwatch.view.hud.audiometer.vu-reference";
 
     private static final String VIEWER_MODE_ENABLED_KEY = "de.daubli.feedwatch.view.viewermode.enabled";
 
@@ -490,6 +496,28 @@ public class SettingsStore {
 
     public void setNdiAudioLevel(String sourceName, NdiAudioLevel level) {
         putEnum(NDI_AUDIO_LEVEL_KEY_PREFIX + sourceName, level);
+    }
+
+    /**
+     * What the audio meter shows, peaks in dBFS by default.
+     */
+    public AudioMeterMode getAudioMeterMode() {
+        return getEnum(AUDIO_METER_MODE_KEY, AudioMeterMode.class, AudioMeterMode.PEAK);
+    }
+
+    public void setAudioMeterMode(AudioMeterMode mode) {
+        putEnum(AUDIO_METER_MODE_KEY, mode);
+    }
+
+    /**
+     * The level in dBFS that the VU meter shows as 0 VU, a negative number.
+     */
+    public int getAudioMeterVuReference() {
+        return sharedPreferences.getInt(AUDIO_METER_VU_REFERENCE_KEY, AudioMeterView.DEFAULT_VU_REFERENCE_DBFS);
+    }
+
+    public void setAudioMeterVuReference(int dbfs) {
+        sharedPreferences.edit().putInt(AUDIO_METER_VU_REFERENCE_KEY, dbfs).apply();
     }
 
     /**

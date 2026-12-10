@@ -78,6 +78,12 @@
     <string name="tool_tally">TALLY</string>
     <string name="tool_audio">AUDIO</string>
     <string name="audio_left">L</string>
+    <string name="audio_meter_settings_mode">Meter</string>
+    <string name="audio_meter_off">Off</string>
+    <string name="audio_meter_peak">Peak</string>
+    <string name="audio_meter_vu" translatable="false">VU</string>
+    <string name="audio_meter_settings_vu_reference">0 VU at</string>
+    <string name="audio_meter_vu_reference_value">−%1$d dBFS</string>
     <string name="peaking_settings_title">Focus peaking</string>
     <string name="peaking_settings_color">Color</string>
     <string name="peaking_settings_sensitivity">Sensitivity</string>

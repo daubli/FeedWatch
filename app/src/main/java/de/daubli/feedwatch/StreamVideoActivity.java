@@ -38,6 +38,7 @@ import de.daubli.feedwatch.sources.VideoSource;
 import de.daubli.feedwatch.uvc.StreamUvcVideoRunner;
 import de.daubli.feedwatch.uvc.UVCSource;
 import de.daubli.feedwatch.view.SystemInsets;
+import de.daubli.feedwatch.view.hud.AudioMeterMode;
 import de.daubli.feedwatch.view.hud.LockButton;
 import de.daubli.feedwatch.view.hud.StreamStatsPopup;
 import de.daubli.feedwatch.view.hud.ToolSettingsPopup;
@@ -85,6 +86,10 @@ public class StreamVideoActivity extends AppCompatActivity {
     private Runnable hideMenuCallback;
 
     private boolean hudShown;
+
+    private AudioMeterMode audioMeterMode = AudioMeterMode.PEAK;
+
+    private boolean audioEnabled;
 
     // where a TV remote was in the HUD when it hid, it continues there when the HUD comes back
     @Nullable
@@ -1034,7 +1039,11 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     private void initializeAudioButton() {
-        showAudioEnabled(new SettingsStore().isAudioEnabled());
+        SettingsStore store = new SettingsStore();
+        audioMeterMode = store.getAudioMeterMode();
+        viewBinding.audioMeterView.setMode(audioMeterMode);
+        viewBinding.audioMeterView.setVuReference(store.getAudioMeterVuReference());
+        showAudioEnabled(store.isAudioEnabled());
         viewBinding.audioButton.setOnClickListener(view -> {
             extendMenuTimeout();
             SettingsStore settingsStore = new SettingsStore();
@@ -1047,8 +1056,8 @@ public class StreamVideoActivity extends AppCompatActivity {
             }
         });
         viewBinding.audioButton.setOnLongClickListener(view -> {
-            // a USB source's audio has no NDI level
-            if (videoSource instanceof UVCSource) {
+            // a USB source's audio has no NDI level, and the viewer mode has no meter
+            if (videoSource instanceof UVCSource && viewerMode) {
                 return false;
             }
             showAudioSettings();
@@ -1057,9 +1066,25 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     /**
-     * Lets the user pick how loud the current NDI source is played. The level is kept for this source.
+     * Lets the user pick how loud the current NDI source is played, the level is kept for this source, and how the
+     * audio meter looks.
      */
     private void showAudioSettings() {
+        boolean ndi = !(videoSource instanceof UVCSource);
+        ToolSettingsPopup popup = new ToolSettingsPopup(this, getString(R.string.audio_settings_title));
+        // the level on its own line, the meter's settings below it side by side
+        if (ndi) {
+            addNdiAudioLevelSettings(popup);
+        }
+        if (!viewerMode) {
+            popup.startRow();
+            addAudioMeterSettings(popup);
+        }
+        audioSettingsPopup = popup;
+        showToolSettings(popup, viewBinding.audioButton);
+    }
+
+    private void addNdiAudioLevelSettings(ToolSettingsPopup popup) {
         SettingsStore settingsStore = new SettingsStore();
         NdiAudioLevel[] levels = NdiAudioLevel.values();
         String sourceName = videoSource.getSourceName();
@@ -1069,25 +1094,76 @@ public class StreamVideoActivity extends AppCompatActivity {
             choices.add(ToolSettingsPopup.Choice.text(getString(level.getLabel())));
         }
 
-        ToolSettingsPopup popup = new ToolSettingsPopup(this, getString(R.string.audio_settings_title))
-                .addChoices(getString(R.string.audio_settings_ndi_level), choices,
-                        settingsStore.getNdiAudioLevel(sourceName).ordinal(), index -> {
-                            settingsStore.setNdiAudioLevel(sourceName, levels[index]);
-                            if (runner != null) {
-                                runner.setNdiAudioLevel(levels[index]);
-                            }
-                        });
-        audioSettingsPopup = popup;
-        showToolSettings(popup, viewBinding.audioButton);
+        popup.addChoices(getString(R.string.audio_settings_ndi_level), choices,
+                settingsStore.getNdiAudioLevel(sourceName).ordinal(), index -> {
+                    settingsStore.setNdiAudioLevel(sourceName, levels[index]);
+                    if (runner != null) {
+                        runner.setNdiAudioLevel(levels[index]);
+                    }
+                });
     }
 
     private void showAudioEnabled(boolean enabled) {
         viewBinding.audioButton.setActivated(enabled);
+        audioEnabled = enabled;
+        updateAudioMeter();
+    }
+
+    private void addAudioMeterSettings(ToolSettingsPopup popup) {
+        SettingsStore settingsStore = new SettingsStore();
+        AudioMeterMode[] modes = AudioMeterMode.values();
+
+        List<ToolSettingsPopup.Choice> modeChoices = new ArrayList<>();
+        for (AudioMeterMode mode : modes) {
+            modeChoices.add(ToolSettingsPopup.Choice.text(getString(mode.getLabel())));
+        }
+        List<ToolSettingsPopup.Choice> referenceChoices = new ArrayList<>();
+        int selectedReference = 0;
+        for (int i = 0; i < VU_REFERENCES_DBFS.length; i++) {
+            referenceChoices.add(ToolSettingsPopup.Choice.text(
+                    getString(R.string.audio_meter_vu_reference_value, -VU_REFERENCES_DBFS[i])));
+            if (VU_REFERENCES_DBFS[i] == settingsStore.getAudioMeterVuReference()) {
+                selectedReference = i;
+            }
+        }
+
+        int firstSection = popup.getSectionCount();
+        popup.addChoices(getString(R.string.audio_meter_settings_mode), modeChoices, audioMeterMode.ordinal(),
+                        index -> {
+                            audioMeterMode = modes[index];
+                            settingsStore.setAudioMeterMode(audioMeterMode);
+                            viewBinding.audioMeterView.setMode(audioMeterMode);
+                            updateAudioMeter();
+                            enableAudioMeterSettings(popup, firstSection);
+                        })
+                .addChoices(getString(R.string.audio_meter_settings_vu_reference), referenceChoices,
+                        selectedReference, index -> {
+                            settingsStore.setAudioMeterVuReference(VU_REFERENCES_DBFS[index]);
+                            viewBinding.audioMeterView.setVuReference(VU_REFERENCES_DBFS[index]);
+                        });
+        enableAudioMeterSettings(popup, firstSection);
+    }
+
+    /**
+     * Dims what has no effect with the current meter: the 0 VU level without VU.
+     *
+     * @param firstSection the meter's own section, the others follow it
+     */
+    private void enableAudioMeterSettings(ToolSettingsPopup popup, int firstSection) {
+        popup.setSectionEnabled(firstSection + 1, audioMeterMode == AudioMeterMode.VU);
+    }
+
+    /**
+     * Shows the audio meter on the bottom bar. Without a meter the tools may take its place, without audio there are
+     * no levels to show.
+     */
+    private void updateAudioMeter() {
         if (viewerMode) {
             return;
         }
-        // without audio there are no levels to show
-        viewBinding.audioMeterView.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
+        int visibility = audioMeterMode == AudioMeterMode.OFF ? View.GONE
+                : audioEnabled ? View.VISIBLE : View.INVISIBLE;
+        viewBinding.audioMeterView.setVisibility(visibility);
     }
 
     private void initHud() {
@@ -1182,7 +1258,7 @@ public class StreamVideoActivity extends AppCompatActivity {
             boolean receiving) {
         audioReceived = receiving;
         if (hudShown) {
-            viewBinding.audioMeterView.setLevels(peakLeft, peakRight);
+            viewBinding.audioMeterView.setLevels(peakLeft, peakRight, meanSquareLeft, meanSquareRight);
         }
         // until the first video frame the resolution chip says there is no signal, audio is a signal too
         if (receiving && !audioOnlyShown && lastVideoWidth == 0 && !viewerMode) {
@@ -1192,6 +1268,9 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     private static final int[] RESOLUTION_HEIGHTS = {480, 576, 720, 1080};
+
+    // 0 VU after EBU R 68 and SMPTE RP 155
+    private static final int[] VU_REFERENCES_DBFS = {-18, -20};
 
     private void showResolutionPicker() {
         SettingsStore settingsStore = new SettingsStore();
