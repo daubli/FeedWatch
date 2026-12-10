@@ -406,9 +406,6 @@ public:
     }
 
     /**
-     * Lowers the buffer's limit for a source that also sends video: the video waits for its audio.
-     */
-    /**
      * Sets the factor the received samples are multiplied by before they are clipped to full scale. NDI puts its
      * reference level (+4 dBu) at 1.0, but senders differ in where they put their own levels: some put full scale
      * there, others their -20 dBFS (SMPTE) or -14 dBFS (EBU). Applies to audio received from now on.
@@ -417,6 +414,9 @@ public:
         gain.store(value, std::memory_order_relaxed);
     }
 
+    /**
+     * Lowers the buffer's limit for a source that also sends video: the video waits for its audio.
+     */
     void limitBufferForVideo() {
         bufferMaxMs.store(BUFFER_MAX_WITH_VIDEO_MS, std::memory_order_relaxed);
         int32_t targetMs = bufferTargetMs.load(std::memory_order_relaxed);

@@ -93,6 +93,9 @@ public class StreamVideoActivity extends AppCompatActivity {
     @Nullable
     private ToolSettingsPopup toolSettingsPopup;
 
+    // the audio settings belong to the source they were opened for
+    private ToolSettingsPopup audioSettingsPopup;
+
     @Nullable
     private StreamStatsPopup statsPopup;
 
@@ -1070,11 +1073,11 @@ public class StreamVideoActivity extends AppCompatActivity {
                 .addChoices(getString(R.string.audio_settings_ndi_level), choices,
                         settingsStore.getNdiAudioLevel(sourceName).ordinal(), index -> {
                             settingsStore.setNdiAudioLevel(sourceName, levels[index]);
-                            // the source may have been switched while the popup was open
-                            if (runner != null && sourceName.equals(videoSource.getSourceName())) {
+                            if (runner != null) {
                                 runner.setNdiAudioLevel(levels[index]);
                             }
                         });
+        audioSettingsPopup = popup;
         showToolSettings(popup, viewBinding.audioButton);
     }
 
@@ -1619,6 +1622,10 @@ public class StreamVideoActivity extends AppCompatActivity {
         MainActivity.selectVideoSource(source);
         viewBinding.sourceNameText.setText(sourceName);
         showNoSignal();
+        // the level shown there is the previous source's
+        if (toolSettingsPopup != null && toolSettingsPopup == audioSettingsPopup) {
+            dismissToolSettings();
+        }
         // shows which source is on now, as when a stream opens
         if (!isPopupShowing()) {
             showMenuAndScheduleHide();

@@ -99,6 +99,7 @@
     <string name="ndi_audio_level_plus_20">+20 dB</string>
     <string name="ndi_audio_level_plus_10">+10 dB</string>
     <string name="ndi_audio_level_ebu">+6 dB (EBU)</string>
+    <string name="ndi_audio_level_ebu_r68">+2 dB (EBU R68)</string>
     <string name="ndi_audio_level_smpte">0 dB (SMPTE)</string>
     <string name="vectorscope_settings_title">Vectorscope</string>
     <string name="vectorscope_settings_mode">Trace</string>
