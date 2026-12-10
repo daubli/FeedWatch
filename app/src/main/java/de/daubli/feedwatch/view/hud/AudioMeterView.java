@@ -141,6 +141,8 @@ public class AudioMeterView extends View {
     @Nullable
     private FrameLayout.LayoutParams barParams;
 
+    private boolean movable = true;
+
     private boolean floating;
 
     private boolean vertical;
@@ -376,6 +378,13 @@ public class AudioMeterView extends View {
     }
 
     /**
+     * @param movable whether the meter can be dragged, a tap is passed on as a click either way
+     */
+    public void setMovable(boolean movable) {
+        this.movable = movable;
+    }
+
+    /**
      * @param floating whether the meter floats over the picture rather than sitting on the bar
      */
     public void setFloating(boolean floating) {
@@ -508,6 +517,9 @@ public class AudioMeterView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (!movable) {
+            return super.onTouchEvent(event);
+        }
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             dragPointerId = event.getPointerId(0);

@@ -94,6 +94,9 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     private boolean audioMeterFloating;
 
+    // the meter is placed by dragging it, which a TV cannot do
+    private boolean audioMeterMovable;
+
     private boolean audioEnabled;
 
     // where a TV remote was in the HUD when it hid, it continues there when the HUD comes back
@@ -1051,10 +1054,13 @@ public class StreamVideoActivity extends AppCompatActivity {
         audioMeterAlwaysShown = store.isAudioMeterAlwaysShown();
         viewBinding.audioMeterView.setMode(audioMeterMode);
         viewBinding.audioMeterView.setVuReference(store.getAudioMeterVuReference());
-        audioMeterFloating = store.isAudioMeterFloating();
+        audioMeterMovable = !SettingsStore.isTv()
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+        audioMeterFloating = audioMeterMovable && store.isAudioMeterFloating();
         AudioMeterView meterView = viewBinding.audioMeterView;
         meterView.setPlacement(store.getAudioMeterX(), store.getAudioMeterY());
         meterView.setVertical(store.isAudioMeterVertical());
+        meterView.setMovable(audioMeterMovable);
         meterView.setFloating(audioMeterFloating);
         meterView.setOnPlacementChangedListener(new AudioMeterView.OnPlacementChangedListener() {
 
@@ -1199,6 +1205,10 @@ public class StreamVideoActivity extends AppCompatActivity {
                             settingsStore.setAudioMeterVuReference(VU_REFERENCES_DBFS[index]);
                             viewBinding.audioMeterView.setVuReference(VU_REFERENCES_DBFS[index]);
                         });
+        if (!audioMeterMovable) {
+            enableAudioMeterSettings(popup, firstSection);
+            return;
+        }
         // where it is in a row of its own, the first one is full
         popup.startRow()
                 .addChoices(getString(R.string.audio_meter_settings_place), placeChoices, audioMeterFloating ? 1 : 0,
@@ -1218,7 +1228,8 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     /**
      * Dims what has no effect with the current meter: when and where it is shown without a meter, the 0 VU level
-     * without VU, and the orientation on the bar, where the meter always lies.
+     * without VU, and the orientation on the bar, where the meter always lies. Where the meter cannot be moved, the
+     * popup has no place and orientation.
      *
      * @param firstSection the meter's own section, the others follow it
      */
@@ -1226,8 +1237,10 @@ public class StreamVideoActivity extends AppCompatActivity {
         boolean meter = audioMeterMode != AudioMeterMode.OFF;
         popup.setSectionEnabled(firstSection + 1, meter);
         popup.setSectionEnabled(firstSection + 2, audioMeterMode == AudioMeterMode.VU);
-        popup.setSectionEnabled(firstSection + 3, meter);
-        popup.setSectionEnabled(firstSection + 4, meter && audioMeterFloating);
+        if (audioMeterMovable) {
+            popup.setSectionEnabled(firstSection + 3, meter);
+            popup.setSectionEnabled(firstSection + 4, meter && audioMeterFloating);
+        }
     }
 
     /**

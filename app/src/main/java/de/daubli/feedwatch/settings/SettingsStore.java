@@ -589,7 +589,7 @@ public class SettingsStore {
         return sharedPreferences.getBoolean(VIEWER_MODE_ENABLED_KEY, isTv());
     }
 
-    private static boolean isTv() {
+    public static boolean isTv() {
         return getAppContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
     }
 
