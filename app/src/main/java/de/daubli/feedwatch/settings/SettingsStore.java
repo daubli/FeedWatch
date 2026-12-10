@@ -95,6 +95,8 @@ public class SettingsStore {
 
     private static final String AUDIO_METER_MODE_KEY = "de.daubli.feedwatch.view.hud.audiometer.mode";
 
+    private static final String AUDIO_METER_ALWAYS_SHOWN_KEY = "de.daubli.feedwatch.view.hud.audiometer.always-shown";
+
     private static final String AUDIO_METER_VU_REFERENCE_KEY = "de.daubli.feedwatch.view.hud.audiometer.vu-reference";
 
     private static final String VIEWER_MODE_ENABLED_KEY = "de.daubli.feedwatch.view.viewermode.enabled";
@@ -507,6 +509,17 @@ public class SettingsStore {
 
     public void setAudioMeterMode(AudioMeterMode mode) {
         putEnum(AUDIO_METER_MODE_KEY, mode);
+    }
+
+    /**
+     * Whether the audio meter stays on screen when the controls hide, off by default.
+     */
+    public boolean isAudioMeterAlwaysShown() {
+        return sharedPreferences.getBoolean(AUDIO_METER_ALWAYS_SHOWN_KEY, false);
+    }
+
+    public void setAudioMeterAlwaysShown(boolean alwaysShown) {
+        sharedPreferences.edit().putBoolean(AUDIO_METER_ALWAYS_SHOWN_KEY, alwaysShown).apply();
     }
 
     /**

@@ -39,6 +39,7 @@ import de.daubli.feedwatch.uvc.StreamUvcVideoRunner;
 import de.daubli.feedwatch.uvc.UVCSource;
 import de.daubli.feedwatch.view.SystemInsets;
 import de.daubli.feedwatch.view.hud.AudioMeterMode;
+import de.daubli.feedwatch.view.hud.AudioMeterView;
 import de.daubli.feedwatch.view.hud.LockButton;
 import de.daubli.feedwatch.view.hud.StreamStatsPopup;
 import de.daubli.feedwatch.view.hud.ToolSettingsPopup;
@@ -88,6 +89,8 @@ public class StreamVideoActivity extends AppCompatActivity {
     private boolean hudShown;
 
     private AudioMeterMode audioMeterMode = AudioMeterMode.PEAK;
+
+    private boolean audioMeterAlwaysShown;
 
     private boolean audioEnabled;
 
@@ -319,7 +322,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         View[] views = {viewBinding.sourceTypeBadge, viewBinding.sourceNameText, viewBinding.lowBandwidthChip,
                 viewBinding.tallyChip, viewBinding.resolutionChip, viewBinding.fpsChip, viewBinding.statsButton, viewBinding.formatChip,
                 viewBinding.gridButton, viewBinding.zebraButton, viewBinding.focusAssistButton,
-                viewBinding.waveformButton, viewBinding.vectorscopeButton, viewBinding.tallyButton, viewBinding.audioMeterView};
+                viewBinding.waveformButton, viewBinding.vectorscopeButton, viewBinding.tallyButton, viewBinding.audioMeterView, viewBinding.audioMeterSpace};
         for (View view : views) {
             view.setVisibility(View.GONE);
         }
@@ -340,6 +343,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (lockAvailable) {
             fadeIn(viewBinding.lockBar);
         }
+        updateAudioMeter();
 
         menuHandler.removeCallbacks(hideMenuCallback);
         menuHandler.postDelayed(hideMenuCallback, MENU_HIDE_DELAY_MS);
@@ -388,6 +392,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         if (lockAvailable && !locked) {
             fadeOut(viewBinding.lockBar);
         }
+        updateAudioMeter();
     }
 
     private void initializeLockButton() {
@@ -1041,6 +1046,7 @@ public class StreamVideoActivity extends AppCompatActivity {
     private void initializeAudioButton() {
         SettingsStore store = new SettingsStore();
         audioMeterMode = store.getAudioMeterMode();
+        audioMeterAlwaysShown = store.isAudioMeterAlwaysShown();
         viewBinding.audioMeterView.setMode(audioMeterMode);
         viewBinding.audioMeterView.setVuReference(store.getAudioMeterVuReference());
         showAudioEnabled(store.isAudioEnabled());
@@ -1117,6 +1123,9 @@ public class StreamVideoActivity extends AppCompatActivity {
         for (AudioMeterMode mode : modes) {
             modeChoices.add(ToolSettingsPopup.Choice.text(getString(mode.getLabel())));
         }
+        List<ToolSettingsPopup.Choice> shownChoices = Arrays.asList(
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_shown_with_controls)),
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_shown_always)));
         List<ToolSettingsPopup.Choice> referenceChoices = new ArrayList<>();
         int selectedReference = 0;
         for (int i = 0; i < VU_REFERENCES_DBFS.length; i++) {
@@ -1136,6 +1145,12 @@ public class StreamVideoActivity extends AppCompatActivity {
                             updateAudioMeter();
                             enableAudioMeterSettings(popup, firstSection);
                         })
+                .addChoices(getString(R.string.audio_meter_settings_shown), shownChoices,
+                        audioMeterAlwaysShown ? 1 : 0, index -> {
+                            audioMeterAlwaysShown = index == 1;
+                            settingsStore.setAudioMeterAlwaysShown(audioMeterAlwaysShown);
+                            updateAudioMeter();
+                        })
                 .addChoices(getString(R.string.audio_meter_settings_vu_reference), referenceChoices,
                         selectedReference, index -> {
                             settingsStore.setAudioMeterVuReference(VU_REFERENCES_DBFS[index]);
@@ -1145,25 +1160,38 @@ public class StreamVideoActivity extends AppCompatActivity {
     }
 
     /**
-     * Dims what has no effect with the current meter: the 0 VU level without VU.
+     * Dims what has no effect with the current meter: when it is shown without a meter, the 0 VU level without VU.
      *
      * @param firstSection the meter's own section, the others follow it
      */
     private void enableAudioMeterSettings(ToolSettingsPopup popup, int firstSection) {
-        popup.setSectionEnabled(firstSection + 1, audioMeterMode == AudioMeterMode.VU);
+        boolean meter = audioMeterMode != AudioMeterMode.OFF;
+        popup.setSectionEnabled(firstSection + 1, meter);
+        popup.setSectionEnabled(firstSection + 2, audioMeterMode == AudioMeterMode.VU);
     }
 
     /**
-     * Shows the audio meter on the bottom bar. Without a meter the tools may take its place, without audio there are
-     * no levels to show.
+     * Shows the audio meter on the bottom bar while the HUD is, and over the picture while the HUD hides when it is
+     * to be shown always.
      */
     private void updateAudioMeter() {
         if (viewerMode) {
             return;
         }
-        int visibility = audioMeterMode == AudioMeterMode.OFF ? View.GONE
-                : audioEnabled ? View.VISIBLE : View.INVISIBLE;
-        viewBinding.audioMeterView.setVisibility(visibility);
+        AudioMeterView meterView = viewBinding.audioMeterView;
+        boolean onBar = hudShown && viewBinding.bottomBar.getVisibility() == View.VISIBLE;
+        // without audio there are no levels to show
+        boolean shown = audioMeterMode != AudioMeterMode.OFF && audioEnabled && !isInPictureInPictureModeCompat()
+                && (onBar || audioMeterAlwaysShown);
+
+        // without a meter the tools may take its place
+        viewBinding.audioMeterSpace.setVisibility(audioMeterMode != AudioMeterMode.OFF ? View.VISIBLE : View.GONE);
+        meterView.setBackdropShown(!onBar);
+        if (shown) {
+            fadeIn(meterView);
+        } else if (meterView.getVisibility() == View.VISIBLE) {
+            fadeOut(meterView);
+        }
     }
 
     private void initHud() {
@@ -1257,7 +1285,7 @@ public class StreamVideoActivity extends AppCompatActivity {
     public void onAudioLevels(float peakLeft, float peakRight, float meanSquareLeft, float meanSquareRight,
             boolean receiving) {
         audioReceived = receiving;
-        if (hudShown) {
+        if (viewBinding.audioMeterView.getVisibility() == View.VISIBLE) {
             viewBinding.audioMeterView.setLevels(peakLeft, peakRight, meanSquareLeft, meanSquareRight);
         }
         // until the first video frame the resolution chip says there is no signal, audio is a signal too
@@ -1555,6 +1583,7 @@ public class StreamVideoActivity extends AppCompatActivity {
         int visibility = compact ? View.GONE : View.VISIBLE;
         if (viewBinding.bottomBar.getVisibility() != visibility) {
             viewBinding.bottomBar.setVisibility(visibility);
+            updateAudioMeter();
         }
     }
 
@@ -1614,8 +1643,8 @@ public class StreamVideoActivity extends AppCompatActivity {
             menuHandler.removeCallbacks(hideLockCallback);
         }
         hudShown = false;
-        View[] views = {viewBinding.hudLayout, viewBinding.lockBar, viewBinding.waveformMonitorView,
-                viewBinding.vectorscopeView};
+        View[] views = {viewBinding.hudLayout, viewBinding.lockBar, viewBinding.audioMeterView,
+                viewBinding.waveformMonitorView, viewBinding.vectorscopeView};
         pipHiddenViews.clear();
         pipHiddenVisibilities.clear();
         for (View view : views) {
@@ -1629,8 +1658,8 @@ public class StreamVideoActivity extends AppCompatActivity {
     private void leavePictureOnly() {
         for (int i = 0; i < pipHiddenViews.size(); i++) {
             View view = pipHiddenViews.get(i);
-            // the HUD and the lock come back with their own fade
-            if (view == viewBinding.hudLayout || view == viewBinding.lockBar) {
+            // the HUD, the lock and the meter come back with their own fade
+            if (view == viewBinding.hudLayout || view == viewBinding.lockBar || view == viewBinding.audioMeterView) {
                 continue;
             }
             view.setVisibility(pipHiddenVisibilities.get(i));
@@ -1641,6 +1670,8 @@ public class StreamVideoActivity extends AppCompatActivity {
         viewBinding.lockBar.setAlpha(1f);
         if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
             showMenuAndScheduleHide();
+        } else {
+            updateAudioMeter();
         }
     }
 

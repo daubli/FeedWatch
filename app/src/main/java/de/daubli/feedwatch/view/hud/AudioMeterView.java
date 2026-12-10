@@ -1,7 +1,9 @@
 package de.daubli.feedwatch.view.hud;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.os.SystemClock;
 import android.util.AttributeSet;
@@ -50,6 +52,10 @@ public class AudioMeterView extends View {
     // the unlit segments of the warning and clipping zones keep a trace of their color, so the scale can be read
     private static final int UNLIT_ZONE_ALPHA = 0x40;
 
+    private static final int COLOR_BACKDROP = 0xB3000000;
+
+    private static final long BACKDROP_FADE_MS = 200;
+
     private static final String[] LABELS = {"L", "R"};
 
     private AudioMeterMode mode = AudioMeterMode.PEAK;
@@ -72,6 +78,8 @@ public class AudioMeterView extends View {
 
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    private final Paint backdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     private final float segmentWidth;
 
     private final float segmentGap;
@@ -79,6 +87,14 @@ public class AudioMeterView extends View {
     private final float labelWidth;
 
     private final float rowGap;
+
+    private final float backdropRadius;
+
+    private float backdropAlpha;
+
+    private boolean backdropShown;
+
+    private ValueAnimator backdropAnimator;
 
     public AudioMeterView(Context context) {
         this(context, null);
@@ -94,11 +110,13 @@ public class AudioMeterView extends View {
         segmentGap = dp(1);
         labelWidth = dp(14);
         rowGap = dp(4);
+        backdropRadius = dp(6);
 
         labelPaint.setColor(0xFF9AA0AA);
         labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10,
                 getResources().getDisplayMetrics()));
         labelPaint.setTypeface(ResourcesCompat.getFont(context, R.font.public_sans_semibold));
+        backdropPaint.setColor(COLOR_BACKDROP);
 
         reset();
     }
@@ -118,6 +136,31 @@ public class AudioMeterView extends View {
      */
     public void setVuReference(int dbfs) {
         vuReferenceDbfs = dbfs;
+    }
+
+    /**
+     * Shows a dark backdrop behind the meter, for when it is shown over the picture rather than on the HUD's bar.
+     */
+    public void setBackdropShown(boolean shown) {
+        if (shown == backdropShown) {
+            return;
+        }
+        backdropShown = shown;
+        if (backdropAnimator != null) {
+            backdropAnimator.cancel();
+        }
+        if (!isAttachedToWindow() || getVisibility() != VISIBLE) {
+            backdropAlpha = shown ? 1f : 0f;
+            invalidate();
+            return;
+        }
+        backdropAnimator = ValueAnimator.ofFloat(backdropAlpha, shown ? 1f : 0f);
+        backdropAnimator.setDuration(BACKDROP_FADE_MS);
+        backdropAnimator.addUpdateListener(animator -> {
+            backdropAlpha = (float) animator.getAnimatedValue();
+            invalidate();
+        });
+        backdropAnimator.start();
     }
 
     private void reset() {
@@ -180,6 +223,11 @@ public class AudioMeterView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
 
+        if (backdropAlpha > 0f) {
+            backdropPaint.setAlpha(Math.round(Color.alpha(COLOR_BACKDROP) * backdropAlpha));
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), backdropRadius, backdropRadius, backdropPaint);
+        }
+
         float contentLeft = getPaddingLeft();
         float contentTop = getPaddingTop();
         float barLeft = contentLeft + labelWidth;
@@ -205,6 +253,14 @@ public class AudioMeterView extends View {
                 float left = barLeft + i * (segmentWidth + segmentGap);
                 canvas.drawRect(left, top, left + segmentWidth, top + rowHeight, segmentPaint);
             }
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (backdropAnimator != null) {
+            backdropAnimator.cancel();
         }
     }
 

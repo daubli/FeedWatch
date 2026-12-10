@@ -211,12 +211,28 @@
                     android:layout_height="0dp"
                     android:layout_weight="1"/>
 
-            <de.daubli.feedwatch.view.hud.AudioMeterView
-                    android:id="@+id/audioMeterView"
+            <!-- keeps the place of the audio meter, which is outside the HUD so it can stay when the HUD hides -->
+            <Space
+                    android:id="@+id/audioMeterSpace"
                     android:layout_width="180dp"
                     android:layout_height="30dp"/>
         </LinearLayout>
     </FrameLayout>
+
+    <!-- On the place kept in the bottom bar: its levels are centered in the bar below the bar's top padding -->
+    <de.daubli.feedwatch.view.hud.AudioMeterView
+            android:id="@+id/audioMeterView"
+            android:layout_width="192dp"
+            android:layout_height="38dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="13dp"
+            android:focusable="false"
+            android:paddingStart="6dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone"/>
 
     <!-- Touch lock: over the end of the top bar while unlocked, the only control left while locked.
          Outside the HUD, so it can be shown on its own. Only on devices with a touchscreen. -->
