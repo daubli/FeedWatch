@@ -101,16 +101,17 @@ public:
     }
 
     /**
-     * Writer side. @return the frames that did not fit
+     * Writer side: the samples are multiplied by gain first, then clipped to full scale. @return the frames that did
+     * not fit
      */
-    int32_t write(const float *left, const float *right, int32_t frames) {
+    int32_t write(const float *left, const float *right, int32_t frames, float gain) {
         int64_t write = writeIndex.load(std::memory_order_relaxed);
         int64_t space = RING_FRAMES - (write - readIndex.load(std::memory_order_acquire));
         int32_t count = (int32_t) std::min<int64_t>(frames, space);
         for (int32_t i = 0; i < count; i++) {
             int64_t slot = (write + i) & (RING_FRAMES - 1);
-            samples[2 * slot] = clampSample(left[i]);
-            samples[2 * slot + 1] = clampSample(right[i]);
+            samples[2 * slot] = clampSample(gain * left[i]);
+            samples[2 * slot + 1] = clampSample(gain * right[i]);
         }
         writeIndex.store(write + count, std::memory_order_release);
         return frames - count;
@@ -407,6 +408,15 @@ public:
     /**
      * Lowers the buffer's limit for a source that also sends video: the video waits for its audio.
      */
+    /**
+     * Sets the factor the received samples are multiplied by before they are clipped to full scale. NDI puts its
+     * reference level (+4 dBu) at 1.0, but senders differ in where they put their own levels: some put full scale
+     * there, others their -20 dBFS (SMPTE) or -14 dBFS (EBU). Applies to audio received from now on.
+     */
+    void setGain(float value) {
+        gain.store(value, std::memory_order_relaxed);
+    }
+
     void limitBufferForVideo() {
         bufferMaxMs.store(BUFFER_MAX_WITH_VIDEO_MS, std::memory_order_relaxed);
         int32_t targetMs = bufferTargetMs.load(std::memory_order_relaxed);
@@ -546,7 +556,7 @@ private:
                 const auto *left = reinterpret_cast<const float *>(frame.p_data);
                 const float *right = frame.no_channels > 1
                         ? reinterpret_cast<const float *>(frame.p_data + frame.channel_stride_in_bytes) : left;
-                ring.write(left, right, frame.no_samples);
+                ring.write(left, right, frame.no_samples, gain.load(std::memory_order_relaxed));
             }
             NDIlib_recv_free_audio_v3(receiver, &frame);
         }
@@ -646,6 +656,7 @@ private:
 
     std::atomic<float> peakLeft{0.f};
     std::atomic<float> peakRight{0.f};
+    std::atomic<float> gain{1.f};
 
     std::atomic<uint32_t> playSequence{0};
     std::atomic<int64_t> lastPlayedAt{0};
@@ -680,6 +691,11 @@ extern "C" {
     JNIEXPORT void JNICALL
     Java_de_daubli_feedwatch_ndi_NdiAudioPlayer_stop(JNIEnv *env, jclass jClazz, jlong pPlayer) {
         reinterpret_cast<AudioPlayer *>(pPlayer)->stop();
+    }
+
+    JNIEXPORT void JNICALL
+    Java_de_daubli_feedwatch_ndi_NdiAudioPlayer_setGain(JNIEnv *env, jclass jClazz, jlong pPlayer, jfloat gain) {
+        reinterpret_cast<AudioPlayer *>(pPlayer)->setGain(gain);
     }
 
     JNIEXPORT void JNICALL

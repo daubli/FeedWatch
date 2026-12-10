@@ -1,5 +1,6 @@
 package de.daubli.feedwatch;
 
+import de.daubli.feedwatch.ndi.NdiAudioLevel;
 import de.daubli.feedwatch.stats.StreamStats;
 
 public interface StreamVideoRunner {
@@ -21,6 +22,12 @@ public interface StreamVideoRunner {
      * Switches audio playback on or off, for sources that have audio. Called on the main thread.
      */
     default void setAudioEnabled(boolean enabled) {
+    }
+
+    /**
+     * Sets how loud the current source's audio is played, for NDI sources. Called on the main thread.
+     */
+    default void setNdiAudioLevel(NdiAudioLevel level) {
     }
 
     /**

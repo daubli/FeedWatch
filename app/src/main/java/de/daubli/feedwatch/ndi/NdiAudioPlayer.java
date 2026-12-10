@@ -28,6 +28,14 @@ public class NdiAudioPlayer implements AutoCloseable {
     }
 
     /**
+     * Sets the factor the received samples are multiplied by before they are clipped to full scale, see
+     * {@link NdiAudioLevel}. Applies to audio received from now on.
+     */
+    public void setGain(float gain) {
+        setGain(instancePointer, gain);
+    }
+
+    /**
      * Lowers the jitter buffer's limit once the source turns out to send video too: the video is held back until
      * its audio is heard, and only a few frames can wait. Without video the buffer may grow larger.
      */
@@ -77,6 +85,8 @@ public class NdiAudioPlayer implements AutoCloseable {
     private static native boolean start(long pPlayer);
 
     private static native void stop(long pPlayer);
+
+    private static native void setGain(long pPlayer, float gain);
 
     private static native void limitBufferForVideo(long pPlayer);
 

@@ -94,6 +94,12 @@
     <string name="waveform_settings_mode">Mode</string>
     <string name="waveform_mode_luma">Luma</string>
     <string name="waveform_mode_rgb">RGB</string>
+    <string name="audio_settings_title">Audio</string>
+    <string name="audio_settings_ndi_level">NDI level</string>
+    <string name="ndi_audio_level_plus_20">+20 dB</string>
+    <string name="ndi_audio_level_plus_10">+10 dB</string>
+    <string name="ndi_audio_level_ebu">+6 dB (EBU)</string>
+    <string name="ndi_audio_level_smpte">0 dB (SMPTE)</string>
     <string name="vectorscope_settings_title">Vectorscope</string>
     <string name="vectorscope_settings_mode">Trace</string>
     <string name="vectorscope_mode_color">Color</string>

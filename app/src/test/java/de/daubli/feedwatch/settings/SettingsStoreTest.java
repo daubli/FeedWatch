@@ -17,6 +17,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import androidx.test.core.app.ApplicationProvider;
+import de.daubli.feedwatch.ndi.NdiAudioLevel;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusPeakingColor;
 import de.daubli.feedwatch.view.overlays.framehelper.FrameLines;
 import de.daubli.feedwatch.view.overlays.framehelper.FramingGrid;
@@ -53,6 +54,7 @@ public class SettingsStoreTest {
         assertFalse(store.isFocusPeakingMono());
         assertFalse(store.isZebraEnabled());
         assertEquals(95, store.getZebraThreshold());
+        assertEquals(NdiAudioLevel.PLUS_20_DB, store.getNdiAudioLevel("STUDIO (Avid)"));
 
         assertFalse(store.isWaveformEnabled());
         assertEquals(WaveformMode.LUMA, store.getWaveformMode());
@@ -176,6 +178,17 @@ public class SettingsStoreTest {
     }
 
     @Test
+    public void ndiAudioLevelIsKeptPerSource() {
+        store.setNdiAudioLevel("STUDIO (Avid)", NdiAudioLevel.SMPTE);
+        store.setNdiAudioLevel("STUDIO (Camera)", NdiAudioLevel.EBU);
+
+        SettingsStore reloaded = new SettingsStore();
+        assertEquals(NdiAudioLevel.SMPTE, reloaded.getNdiAudioLevel("STUDIO (Avid)"));
+        assertEquals(NdiAudioLevel.EBU, reloaded.getNdiAudioLevel("STUDIO (Camera)"));
+        assertEquals(NdiAudioLevel.PLUS_20_DB, reloaded.getNdiAudioLevel("MACBOOK (macOS AV Output)"));
+    }
+
+    @Test
     public void scopePlacementsAreStoredSeparately() {
         store.setWaveformPlacement(0.1f, 0.2f, 300f);
         store.setVectorscopePlacement(0.7f, 0.8f, 180f);
@@ -198,6 +211,7 @@ public class SettingsStoreTest {
                 .putString("de.daubli.feedwatch.view.overlays.focusassist.color", "MAGENTA")
                 .putString("de.daubli.feedwatch.view.overlays.waveform.mode", "PARADE")
                 .putString("de.daubli.feedwatch.view.overlays.vectorscope.zoom", "QUADRUPLE")
+                .putString("de.daubli.feedwatch.ndi.audio.level.STUDIO (Avid)", "PLUS_30_DB")
                 .commit();
 
         assertEquals(FramingGrid.THIRDS, store.getFramingGrid());
@@ -205,6 +219,7 @@ public class SettingsStoreTest {
         assertEquals(FocusPeakingColor.RED, store.getFocusPeakingColor());
         assertEquals(WaveformMode.LUMA, store.getWaveformMode());
         assertEquals(VectorscopeZoom.NORMAL, store.getVectorscopeZoom());
+        assertEquals(NdiAudioLevel.PLUS_20_DB, store.getNdiAudioLevel("STUDIO (Avid)"));
     }
 
     @Test

@@ -10,6 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import de.daubli.feedwatch.ndi.NdiAudioLevel;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusAssistOverlay;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusPeakingColor;
 import de.daubli.feedwatch.view.overlays.framehelper.FrameLines;
@@ -86,6 +87,9 @@ public class SettingsStore {
     private static final String LOW_BANDWIDTH_MODE_ENABLED_KEY = "de.daubli.feedwatch.ndi.lowbandwidthmode.enabled";
 
     private static final String AUDIO_ENABLED_KEY = "de.daubli.feedwatch.ndi.audio.enabled";
+
+    // followed by the source's NDI name
+    private static final String NDI_AUDIO_LEVEL_KEY_PREFIX = "de.daubli.feedwatch.ndi.audio.level.";
 
     private static final String VIEWER_MODE_ENABLED_KEY = "de.daubli.feedwatch.view.viewermode.enabled";
 
@@ -474,6 +478,18 @@ public class SettingsStore {
         SharedPreferences.Editor editor = sharedPreferences.edit();
         editor.putBoolean(AUDIO_ENABLED_KEY, enabled);
         editor.apply();
+    }
+
+    /**
+     * How loud the audio of an NDI source is played. Kept per source, since it depends on the sender. +20 dB for a
+     * source not set yet: NDI's 1.0 at full scale, as before there was a choice.
+     */
+    public NdiAudioLevel getNdiAudioLevel(String sourceName) {
+        return getEnum(NDI_AUDIO_LEVEL_KEY_PREFIX + sourceName, NdiAudioLevel.class, NdiAudioLevel.PLUS_20_DB);
+    }
+
+    public void setNdiAudioLevel(String sourceName, NdiAudioLevel level) {
+        putEnum(NDI_AUDIO_LEVEL_KEY_PREFIX + sourceName, level);
     }
 
     /**

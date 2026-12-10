@@ -29,6 +29,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
 import androidx.lifecycle.Lifecycle;
 import de.daubli.feedwatch.databinding.StreamVideoActivityBinding;
+import de.daubli.feedwatch.ndi.NdiAudioLevel;
 import de.daubli.feedwatch.ndi.NdiDiscoveryManager;
 import de.daubli.feedwatch.ndi.NdiSource;
 import de.daubli.feedwatch.ndi.StreamNDIVideoRunner;
@@ -1042,6 +1043,39 @@ public class StreamVideoActivity extends AppCompatActivity {
                 runner.setAudioEnabled(enabled);
             }
         });
+        viewBinding.audioButton.setOnLongClickListener(view -> {
+            // a USB source's audio has no NDI level
+            if (videoSource instanceof UVCSource) {
+                return false;
+            }
+            showAudioSettings();
+            return true;
+        });
+    }
+
+    /**
+     * Lets the user pick how loud the current NDI source is played. The level is kept for this source.
+     */
+    private void showAudioSettings() {
+        SettingsStore settingsStore = new SettingsStore();
+        NdiAudioLevel[] levels = NdiAudioLevel.values();
+        String sourceName = videoSource.getSourceName();
+
+        List<ToolSettingsPopup.Choice> choices = new ArrayList<>();
+        for (NdiAudioLevel level : levels) {
+            choices.add(ToolSettingsPopup.Choice.text(getString(level.getLabel())));
+        }
+
+        ToolSettingsPopup popup = new ToolSettingsPopup(this, getString(R.string.audio_settings_title))
+                .addChoices(getString(R.string.audio_settings_ndi_level), choices,
+                        settingsStore.getNdiAudioLevel(sourceName).ordinal(), index -> {
+                            settingsStore.setNdiAudioLevel(sourceName, levels[index]);
+                            // the source may have been switched while the popup was open
+                            if (runner != null && sourceName.equals(videoSource.getSourceName())) {
+                                runner.setNdiAudioLevel(levels[index]);
+                            }
+                        });
+        showToolSettings(popup, viewBinding.audioButton);
     }
 
     private void showAudioEnabled(boolean enabled) {

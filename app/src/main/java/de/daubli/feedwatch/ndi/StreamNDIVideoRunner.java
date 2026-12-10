@@ -173,7 +173,8 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
                     return;
                 }
                 audioPlayer = new NdiAudioPlayer(ndiSource);
-                // read now: the HUD button may have changed it while the stream was starting
+                // read now: the HUD may have changed them while the stream was starting
+                audioPlayer.setGain(new SettingsStore().getNdiAudioLevel(ndiSource.getSourceName()).getGain());
                 setAudioEnabled(new SettingsStore().isAudioEnabled());
                 choreographer = Choreographer.getInstance();
                 choreographer.postFrameCallback(frameCallback);
@@ -270,6 +271,7 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
         }
         safeCloseAudioPlayer();
         audioPlayer = new NdiAudioPlayer(source);
+        audioPlayer.setGain(new SettingsStore().getNdiAudioLevel(source.getSourceName()).getGain());
         setAudioEnabled(audioEnabled);
     }
 
@@ -291,6 +293,13 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
             }
         } else {
             audioPlayer.stop();
+        }
+    }
+
+    @Override
+    public void setNdiAudioLevel(NdiAudioLevel level) {
+        if (audioPlayer != null) {
+            audioPlayer.setGain(level.getGain());
         }
     }
 
