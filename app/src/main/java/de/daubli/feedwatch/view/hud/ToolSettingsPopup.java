@@ -1,5 +1,6 @@
 package de.daubli.feedwatch.view.hud;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import android.content.Context;
@@ -12,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
+import android.widget.Space;
 import android.widget.TextView;
 import androidx.annotation.ColorInt;
 import androidx.annotation.DrawableRes;
@@ -85,6 +87,8 @@ public class ToolSettingsPopup {
         void onValueChanged(int value);
     }
 
+    private static final float DISABLED_ALPHA = 0.38f;
+
     private final LayoutInflater inflater;
 
     private final View content;
@@ -99,6 +103,12 @@ public class ToolSettingsPopup {
     private ViewGroup[] columnViews;
 
     private int sectionCount;
+
+    // sections added after startRow() go side by side into this row
+    @Nullable
+    private ViewGroup currentRow;
+
+    private final List<View> sectionViews = new ArrayList<>();
 
     // the selected choice of the first section, or its slider, where a remote starts
     @Nullable
@@ -127,11 +137,54 @@ public class ToolSettingsPopup {
     }
 
     /**
+     * Puts the sections added from now on side by side in one row, below what was added before. Use it instead of
+     * {@link #setColumns(int)}, e.g. to keep settings that belong together on one line.
+     */
+    public ToolSettingsPopup startRow() {
+        LinearLayout row = new LinearLayout(content.getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        sections.addView(row, wrappingRowParams());
+        currentRow = row;
+        return this;
+    }
+
+    /**
      * The default parameters would let a row fill the popup's width: the popup, sized to its content, would then
      * leave the row's own width out and come out too narrow for it.
      */
     private static LinearLayout.LayoutParams wrappingRowParams() {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    /**
+     * @return the number of sections added so far, the index the next one gets
+     */
+    public int getSectionCount() {
+        return sectionViews.size();
+    }
+
+    /**
+     * Dims a section whose setting has no effect at the moment, its choices can then not be picked. The popup keeps
+     * its size.
+     */
+    public void setSectionEnabled(int index, boolean enabled) {
+        View section = sectionViews.get(index);
+        section.setAlpha(enabled ? 1f : DISABLED_ALPHA);
+        setEnabledDeep(section, enabled);
+    }
+
+    private static void setEnabledDeep(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view.isClickable() || view.getId() == R.id.toolSettingsSlider) {
+            // a remote skips what cannot be picked
+            view.setFocusable(enabled);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setEnabledDeep(group.getChildAt(i), enabled);
+            }
+        }
     }
 
     /**
@@ -196,6 +249,17 @@ public class ToolSettingsPopup {
     }
 
     private void addSection(View section) {
+        sectionViews.add(section);
+        if (currentRow != null) {
+            if (currentRow.getChildCount() > 0) {
+                // space between the sections of a row
+                float density = section.getResources().getDisplayMetrics().density;
+                currentRow.addView(new Space(content.getContext()),
+                        new LinearLayout.LayoutParams(Math.round(24 * density), 0));
+            }
+            currentRow.addView(section);
+            return;
+        }
         if (columns == 1) {
             sections.addView(section);
             return;
