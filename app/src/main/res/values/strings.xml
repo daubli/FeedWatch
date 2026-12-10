@@ -87,6 +87,12 @@
     <string name="audio_meter_shown_always">Always</string>
     <string name="audio_meter_settings_vu_reference">0 VU at</string>
     <string name="audio_meter_vu_reference_value">−%1$d dBFS</string>
+    <string name="audio_meter_settings_place">Place</string>
+    <string name="audio_meter_place_bar">On the bar</string>
+    <string name="audio_meter_place_free">Free</string>
+    <string name="audio_meter_settings_orientation">Orientation</string>
+    <string name="audio_meter_horizontal">Horizontal</string>
+    <string name="audio_meter_vertical">Vertical</string>
     <string name="peaking_settings_title">Focus peaking</string>
     <string name="peaking_settings_color">Color</string>
     <string name="peaking_settings_sensitivity">Sensitivity</string>

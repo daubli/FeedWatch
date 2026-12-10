@@ -92,6 +92,8 @@ public class StreamVideoActivity extends AppCompatActivity {
 
     private boolean audioMeterAlwaysShown;
 
+    private boolean audioMeterFloating;
+
     private boolean audioEnabled;
 
     // where a TV remote was in the HUD when it hid, it continues there when the HUD comes back
@@ -1049,6 +1051,40 @@ public class StreamVideoActivity extends AppCompatActivity {
         audioMeterAlwaysShown = store.isAudioMeterAlwaysShown();
         viewBinding.audioMeterView.setMode(audioMeterMode);
         viewBinding.audioMeterView.setVuReference(store.getAudioMeterVuReference());
+        audioMeterFloating = store.isAudioMeterFloating();
+        AudioMeterView meterView = viewBinding.audioMeterView;
+        meterView.setPlacement(store.getAudioMeterX(), store.getAudioMeterY());
+        meterView.setVertical(store.isAudioMeterVertical());
+        meterView.setFloating(audioMeterFloating);
+        meterView.setOnPlacementChangedListener(new AudioMeterView.OnPlacementChangedListener() {
+
+            @Override
+            public void onDragStarted(boolean fromBar) {
+                // the HUD, and a meter shown with it, should not fade away under the finger
+                menuHandler.removeCallbacks(hideMenuCallback);
+                if (fromBar) {
+                    audioMeterFloating = true;
+                    new SettingsStore().setAudioMeterFloating(true);
+                    updateAudioMeter();
+                }
+            }
+
+            @Override
+            public void onPlacementChanged(float xFraction, float yFraction) {
+                new SettingsStore().setAudioMeterPlacement(xFraction, yFraction);
+                if (hudShown) {
+                    extendMenuTimeout();
+                }
+            }
+        });
+        // on the bar a tap keeps the HUD open like a tap on the bar, over the picture it counts as a tap on that
+        meterView.setOnClickListener(view -> {
+            if (isAudioMeterOnBar()) {
+                extendMenuTimeout();
+            } else {
+                onScreenTapped();
+            }
+        });
         showAudioEnabled(store.isAudioEnabled());
         viewBinding.audioButton.setOnClickListener(view -> {
             extendMenuTimeout();
@@ -1136,6 +1172,13 @@ public class StreamVideoActivity extends AppCompatActivity {
             }
         }
 
+        List<ToolSettingsPopup.Choice> placeChoices = Arrays.asList(
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_place_bar)),
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_place_free)));
+        List<ToolSettingsPopup.Choice> orientationChoices = Arrays.asList(
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_horizontal)),
+                ToolSettingsPopup.Choice.text(getString(R.string.audio_meter_vertical)));
+
         int firstSection = popup.getSectionCount();
         popup.addChoices(getString(R.string.audio_meter_settings_mode), modeChoices, audioMeterMode.ordinal(),
                         index -> {
@@ -1156,11 +1199,26 @@ public class StreamVideoActivity extends AppCompatActivity {
                             settingsStore.setAudioMeterVuReference(VU_REFERENCES_DBFS[index]);
                             viewBinding.audioMeterView.setVuReference(VU_REFERENCES_DBFS[index]);
                         });
+        // where it is in a row of its own, the first one is full
+        popup.startRow()
+                .addChoices(getString(R.string.audio_meter_settings_place), placeChoices, audioMeterFloating ? 1 : 0,
+                        index -> {
+                            audioMeterFloating = index == 1;
+                            settingsStore.setAudioMeterFloating(audioMeterFloating);
+                            updateAudioMeter();
+                            enableAudioMeterSettings(popup, firstSection);
+                        })
+                .addChoices(getString(R.string.audio_meter_settings_orientation), orientationChoices,
+                        settingsStore.isAudioMeterVertical() ? 1 : 0, index -> {
+                            settingsStore.setAudioMeterVertical(index == 1);
+                            viewBinding.audioMeterView.setVertical(index == 1);
+                        });
         enableAudioMeterSettings(popup, firstSection);
     }
 
     /**
-     * Dims what has no effect with the current meter: when it is shown without a meter, the 0 VU level without VU.
+     * Dims what has no effect with the current meter: when and where it is shown without a meter, the 0 VU level
+     * without VU, and the orientation on the bar, where the meter always lies.
      *
      * @param firstSection the meter's own section, the others follow it
      */
@@ -1168,30 +1226,41 @@ public class StreamVideoActivity extends AppCompatActivity {
         boolean meter = audioMeterMode != AudioMeterMode.OFF;
         popup.setSectionEnabled(firstSection + 1, meter);
         popup.setSectionEnabled(firstSection + 2, audioMeterMode == AudioMeterMode.VU);
+        popup.setSectionEnabled(firstSection + 3, meter);
+        popup.setSectionEnabled(firstSection + 4, meter && audioMeterFloating);
     }
 
     /**
-     * Shows the audio meter on the bottom bar while the HUD is, and over the picture while the HUD hides when it is
-     * to be shown always.
+     * Shows the audio meter with the HUD, on the bottom bar or where it floats, and also while the HUD hides when it
+     * is to be shown always. Over the picture it has a backdrop.
      */
     private void updateAudioMeter() {
         if (viewerMode) {
             return;
         }
         AudioMeterView meterView = viewBinding.audioMeterView;
-        boolean onBar = hudShown && viewBinding.bottomBar.getVisibility() == View.VISIBLE;
+        meterView.setFloating(audioMeterFloating);
+        boolean onBar = isAudioMeterOnBar();
         // without audio there are no levels to show
         boolean shown = audioMeterMode != AudioMeterMode.OFF && audioEnabled && !isInPictureInPictureModeCompat()
-                && (onBar || audioMeterAlwaysShown);
+                && (onBar || (audioMeterFloating && hudShown) || audioMeterAlwaysShown);
 
-        // without a meter the tools may take its place
-        viewBinding.audioMeterSpace.setVisibility(audioMeterMode != AudioMeterMode.OFF ? View.VISIBLE : View.GONE);
+        // without a meter on the bar the tools may take its place
+        viewBinding.audioMeterSpace.setVisibility(
+                audioMeterMode != AudioMeterMode.OFF && !audioMeterFloating ? View.VISIBLE : View.GONE);
         meterView.setBackdropShown(!onBar);
         if (shown) {
             fadeIn(meterView);
         } else if (meterView.getVisibility() == View.VISIBLE) {
             fadeOut(meterView);
         }
+    }
+
+    /**
+     * Whether the meter is shown on the bottom bar, which is there while the HUD is, but not in a low window.
+     */
+    private boolean isAudioMeterOnBar() {
+        return !audioMeterFloating && hudShown && viewBinding.bottomBar.getVisibility() == View.VISIBLE;
     }
 
     private void initHud() {

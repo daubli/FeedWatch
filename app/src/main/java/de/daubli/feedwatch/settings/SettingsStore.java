@@ -99,6 +99,14 @@ public class SettingsStore {
 
     private static final String AUDIO_METER_VU_REFERENCE_KEY = "de.daubli.feedwatch.view.hud.audiometer.vu-reference";
 
+    private static final String AUDIO_METER_FLOATING_KEY = "de.daubli.feedwatch.view.hud.audiometer.floating";
+
+    private static final String AUDIO_METER_X_KEY = "de.daubli.feedwatch.view.hud.audiometer.x";
+
+    private static final String AUDIO_METER_Y_KEY = "de.daubli.feedwatch.view.hud.audiometer.y";
+
+    private static final String AUDIO_METER_VERTICAL_KEY = "de.daubli.feedwatch.view.hud.audiometer.vertical";
+
     private static final String VIEWER_MODE_ENABLED_KEY = "de.daubli.feedwatch.view.viewermode.enabled";
 
     private static final String UVC_RESOLUTION_HEIGHT_KEY = "de.daubli.feedwatch.uvc.resolution.height";
@@ -531,6 +539,46 @@ public class SettingsStore {
 
     public void setAudioMeterVuReference(int dbfs) {
         sharedPreferences.edit().putInt(AUDIO_METER_VU_REFERENCE_KEY, dbfs).apply();
+    }
+
+    /**
+     * Whether the audio meter floats over the picture rather than sitting on the HUD's bar, on the bar by default.
+     */
+    public boolean isAudioMeterFloating() {
+        return sharedPreferences.getBoolean(AUDIO_METER_FLOATING_KEY, false);
+    }
+
+    public void setAudioMeterFloating(boolean floating) {
+        sharedPreferences.edit().putBoolean(AUDIO_METER_FLOATING_KEY, floating).apply();
+    }
+
+    /**
+     * Where the floating audio meter is, as a fraction of the free width: 0 at the left edge, 1 at the right one.
+     */
+    public float getAudioMeterX() {
+        return sharedPreferences.getFloat(AUDIO_METER_X_KEY, AudioMeterView.DEFAULT_X_FRACTION);
+    }
+
+    /**
+     * Where the floating audio meter is, as a fraction of the free height: 0 at the top edge, 1 at the bottom one.
+     */
+    public float getAudioMeterY() {
+        return sharedPreferences.getFloat(AUDIO_METER_Y_KEY, AudioMeterView.DEFAULT_Y_FRACTION);
+    }
+
+    public void setAudioMeterPlacement(float x, float y) {
+        sharedPreferences.edit().putFloat(AUDIO_METER_X_KEY, x).putFloat(AUDIO_METER_Y_KEY, y).apply();
+    }
+
+    /**
+     * Whether the floating audio meter stands upright, it lies by default.
+     */
+    public boolean isAudioMeterVertical() {
+        return sharedPreferences.getBoolean(AUDIO_METER_VERTICAL_KEY, false);
+    }
+
+    public void setAudioMeterVertical(boolean vertical) {
+        sharedPreferences.edit().putBoolean(AUDIO_METER_VERTICAL_KEY, vertical).apply();
     }
 
     /**

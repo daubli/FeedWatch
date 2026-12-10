@@ -8,15 +8,47 @@ import android.graphics.Paint;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewParent;
+import android.widget.FrameLayout;
+import androidx.annotation.Nullable;
 import androidx.core.content.res.ResourcesCompat;
 import de.daubli.feedwatch.R;
 
 /**
- * Horizontal stereo meter, styled like the segmented meters on field monitors. It shows either the sample peaks in
- * dBFS with peak hold, or the average level with the ballistics of a VU meter.
+ * Stereo meter, styled like the segmented meters on field monitors. It shows either the sample peaks in dBFS with
+ * peak hold, or the average level with the ballistics of a VU meter.
+ * <p>
+ * It sits on the HUD's bar where its layout puts it, or floats over the picture where it was dragged to, there also
+ * upright. A drag takes it off the bar. Must be a child of a {@link FrameLayout}: floating, it places itself with
+ * margins, and its size on the bar, as laid out, is its size floating too.
  */
 public class AudioMeterView extends View {
+
+    public interface OnPlacementChangedListener {
+
+        /**
+         * Called when a drag starts, before the meter moves.
+         *
+         * @param fromBar whether the drag takes the meter off the bar, it floats from now on
+         */
+        void onDragStarted(boolean fromBar);
+
+        /**
+         * Called once a drag ends, with the place as {@link #setPlacement} takes it.
+         */
+        void onPlacementChanged(float xFraction, float yFraction);
+    }
+
+    // floating at the end, above the bar
+    public static final float DEFAULT_X_FRACTION = 1f;
+
+    public static final float DEFAULT_Y_FRACTION = 0.6f;
+
+    private static final float EDGE_MARGIN_DP = 8f;
 
     /**
      * 0 VU at -20 dBFS (SMPTE RP 155), where the NDI level SMPTE plays NDI's reference level.
@@ -96,6 +128,64 @@ public class AudioMeterView extends View {
 
     private ValueAnimator backdropAnimator;
 
+    private final float labelHeight;
+
+    private final float edgeMargin;
+
+    private final float touchSlop;
+
+    // start, top, end, bottom as laid out, for the horizontal meter
+    private final int[] horizontalPadding;
+
+    // as laid out on the bar, taken before the meter is placed elsewhere
+    @Nullable
+    private FrameLayout.LayoutParams barParams;
+
+    private boolean floating;
+
+    private boolean vertical;
+
+    // the floating place as fractions of the free space: 0 is the left or top edge, 1 the right or bottom one
+    private float xFraction = DEFAULT_X_FRACTION;
+
+    private float yFraction = DEFAULT_Y_FRACTION;
+
+    // the floating place in parent pixels
+    private float left;
+
+    private float top;
+
+    @Nullable
+    private OnPlacementChangedListener placementListener;
+
+    private final OnLayoutChangeListener parentLayoutListener =
+            (v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                // listeners are called on every layout, the place only depends on the size
+                if (floating && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                    post(this::applyPlacement);
+                }
+            };
+
+    private int dragPointerId = MotionEvent.INVALID_POINTER_ID;
+
+    private float downX;
+
+    private float downY;
+
+    private float lastX;
+
+    private float lastY;
+
+    // whether the touch can no longer be a tap
+    private boolean moved;
+
+    private boolean dragging;
+
+    // where the finger would put the meter, before it is kept on screen: back from an edge it is under the finger again
+    private float dragLeft;
+
+    private float dragTop;
+
     public AudioMeterView(Context context) {
         this(context, null);
     }
@@ -111,6 +201,10 @@ public class AudioMeterView extends View {
         labelWidth = dp(14);
         rowGap = dp(4);
         backdropRadius = dp(6);
+        labelHeight = dp(14);
+        edgeMargin = dp(EDGE_MARGIN_DP);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        horizontalPadding = new int[]{getPaddingStart(), getPaddingTop(), getPaddingEnd(), getPaddingBottom()};
 
         labelPaint.setColor(0xFF9AA0AA);
         labelPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10,
@@ -228,21 +322,32 @@ public class AudioMeterView extends View {
             canvas.drawRoundRect(0, 0, getWidth(), getHeight(), backdropRadius, backdropRadius, backdropPaint);
         }
 
+        // upright the channels are columns rising from their labels, lying they are rows starting after them
+        boolean upright = isUpright();
         float contentLeft = getPaddingLeft();
         float contentTop = getPaddingTop();
-        float barLeft = contentLeft + labelWidth;
-        float barWidth = getWidth() - getPaddingRight() - barLeft;
-        float rowHeight = (getHeight() - getPaddingTop() - getPaddingBottom() - rowGap) / 2f;
-        int segments = (int) ((barWidth + segmentGap) / (segmentWidth + segmentGap));
-        if (segments <= 0 || rowHeight <= 0) {
+        float contentRight = getWidth() - getPaddingRight();
+        float contentBottom = getHeight() - getPaddingBottom();
+        // where the scale starts, its length and the thickness of a channel across it
+        float barStart = upright ? contentBottom - labelHeight : contentLeft + labelWidth;
+        float barLength = upright ? barStart - contentTop : contentRight - barStart;
+        float thickness = ((upright ? contentRight - contentLeft : contentBottom - contentTop) - rowGap) / 2f;
+        int segments = (int) ((barLength + segmentGap) / (segmentWidth + segmentGap));
+        if (segments <= 0 || thickness <= 0) {
             return;
         }
 
         boolean peakHold = mode != AudioMeterMode.VU;
+        float textCenterOffset = -(labelPaint.descent() + labelPaint.ascent()) / 2f;
         for (int channel = 0; channel < 2; channel++) {
-            float top = contentTop + channel * (rowHeight + rowGap);
-            float textY = top + rowHeight / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2f;
-            canvas.drawText(LABELS[channel], contentLeft, textY, labelPaint);
+            float across = (upright ? contentLeft : contentTop) + channel * (thickness + rowGap);
+            if (upright) {
+                float textX = across + (thickness - labelPaint.measureText(LABELS[channel])) / 2f;
+                canvas.drawText(LABELS[channel], textX, contentBottom - labelHeight / 2f + textCenterOffset,
+                        labelPaint);
+            } else {
+                canvas.drawText(LABELS[channel], contentLeft, across + thickness / 2f + textCenterOffset, labelPaint);
+            }
 
             int lit = Math.round(scale.fraction(levelDb[channel]) * segments);
             int peak = peakHold ? Math.round(scale.fraction(peakDb[channel]) * segments) - 1 : -1;
@@ -250,14 +355,273 @@ public class AudioMeterView extends View {
             for (int i = 0; i < segments; i++) {
                 boolean on = i < lit || (i == peak && peak > 0);
                 segmentPaint.setColor(on ? scale.colorFor(i, segments) : scale.unlitColorFor(i, segments));
-                float left = barLeft + i * (segmentWidth + segmentGap);
-                canvas.drawRect(left, top, left + segmentWidth, top + rowHeight, segmentPaint);
+                float along = i * (segmentWidth + segmentGap);
+                if (upright) {
+                    float bottom = barStart - along;
+                    canvas.drawRect(across, bottom - segmentWidth, across + thickness, bottom, segmentPaint);
+                } else {
+                    float start = barStart + along;
+                    canvas.drawRect(start, across, start + segmentWidth, across + thickness, segmentPaint);
+                }
             }
         }
     }
 
+    // ------------------------------------------------------------
+    // Placement
+    // ------------------------------------------------------------
+
+    public void setOnPlacementChangedListener(@Nullable OnPlacementChangedListener listener) {
+        this.placementListener = listener;
+    }
+
+    /**
+     * @param floating whether the meter floats over the picture rather than sitting on the bar
+     */
+    public void setFloating(boolean floating) {
+        if (floating == this.floating) {
+            return;
+        }
+        this.floating = floating;
+        applyPlacement();
+    }
+
+    public boolean isFloating() {
+        return floating;
+    }
+
+    /**
+     * Stands the meter upright while it floats, on the bar it always lies.
+     */
+    public void setVertical(boolean vertical) {
+        if (vertical == this.vertical) {
+            return;
+        }
+        this.vertical = vertical;
+        applyPlacement();
+    }
+
+    /**
+     * Places the floating meter in the free space of its parent: 0 is the left or top edge, 1 the right or bottom
+     * one.
+     */
+    public void setPlacement(float xFraction, float yFraction) {
+        this.xFraction = clamp(xFraction, 0f, 1f);
+        this.yFraction = clamp(yFraction, 0f, 1f);
+        applyPlacement();
+    }
+
+    private boolean isUpright() {
+        return floating && vertical;
+    }
+
+    private FrameLayout.LayoutParams barParams() {
+        if (barParams == null) {
+            barParams = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) getLayoutParams());
+        }
+        return barParams;
+    }
+
+    private int floatingWidth() {
+        return isUpright() ? barParams().height : barParams().width;
+    }
+
+    private int floatingHeight() {
+        return isUpright() ? barParams().width : barParams().height;
+    }
+
+    private void applyPlacement() {
+        FrameLayout.LayoutParams bar = barParams();
+        int[] p = horizontalPadding;
+        // upright the padding turns with the meter
+        if (isUpright()) {
+            setPaddingRelative(p[1], p[0], p[3], p[2]);
+        } else {
+            setPaddingRelative(p[0], p[1], p[2], p[3]);
+        }
+        invalidate();
+        if (!floating) {
+            setLayoutParams(new FrameLayout.LayoutParams(bar));
+            return;
+        }
+        View parent = (View) getParent();
+        if (parent == null || parent.getWidth() == 0 || parent.getHeight() == 0) {
+            // placed once the parent is laid out
+            setLayoutParams(new FrameLayout.LayoutParams(floatingWidth(), floatingHeight()));
+            return;
+        }
+        left = minLeft(parent) + xFraction * Math.max(0f, freeWidth(parent));
+        top = minTop(parent) + yFraction * Math.max(0f, freeHeight(parent));
+        clampAndLayout();
+    }
+
+    private float minLeft(View parent) {
+        return parent.getPaddingLeft() + edgeMargin;
+    }
+
+    private float minTop(View parent) {
+        return parent.getPaddingTop() + edgeMargin;
+    }
+
+    private float freeWidth(View parent) {
+        return parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight() - 2 * edgeMargin
+                - floatingWidth();
+    }
+
+    private float freeHeight(View parent) {
+        return parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom() - 2 * edgeMargin
+                - floatingHeight();
+    }
+
+    private void clampAndLayout() {
+        View parent = (View) getParent();
+        if (parent == null) {
+            return;
+        }
+        left = clamp(left, minLeft(parent), minLeft(parent) + Math.max(0f, freeWidth(parent)));
+        top = clamp(top, minTop(parent), minTop(parent) + Math.max(0f, freeHeight(parent)));
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(floatingWidth(), floatingHeight(),
+                Gravity.TOP | Gravity.LEFT);
+        params.leftMargin = Math.round(left - parent.getPaddingLeft());
+        params.topMargin = Math.round(top - parent.getPaddingTop());
+        setLayoutParams(params);
+    }
+
+    private void savePlacement() {
+        View parent = (View) getParent();
+        if (parent == null) {
+            return;
+        }
+        float freeWidth = freeWidth(parent);
+        float freeHeight = freeHeight(parent);
+        xFraction = freeWidth > 0 ? clamp((left - minLeft(parent)) / freeWidth, 0f, 1f) : 0f;
+        yFraction = freeHeight > 0 ? clamp((top - minTop(parent)) / freeHeight, 0f, 1f) : 0f;
+        if (placementListener != null) {
+            placementListener.onPlacementChanged(xFraction, yFraction);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // Dragging, with one finger
+    // ------------------------------------------------------------
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            dragPointerId = event.getPointerId(0);
+            moved = false;
+            dragging = false;
+            ViewParent parent = getParent();
+            if (parent != null) {
+                parent.requestDisallowInterceptTouchEvent(true);
+            }
+        }
+        int index = event.findPointerIndex(dragPointerId);
+        if (index < 0) {
+            // the dragging finger is gone, further fingers do not move the meter
+            return true;
+        }
+        // in parent coordinates, the meter moves under the finger
+        float x = event.getX(index) + getLeft();
+        float y = event.getY(index) + getTop();
+
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                downX = x;
+                downY = y;
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // a second finger makes it no tap
+                moved = true;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging && Math.hypot(x - downX, y - downY) > touchSlop) {
+                    moved = true;
+                    dragging = true;
+                    startDrag(x, y);
+                } else if (dragging) {
+                    dragTo(dragLeft + x - lastX, dragTop + y - lastY);
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (event.getPointerId(event.getActionIndex()) == dragPointerId) {
+                    endDrag();
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+                boolean tap = !moved;
+                endDrag();
+                if (tap) {
+                    performClick();
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                endDrag();
+                break;
+            default:
+                break;
+        }
+        lastX = x;
+        lastY = y;
+        return true;
+    }
+
+    private void startDrag(float x, float y) {
+        boolean fromBar = !floating;
+        if (fromBar) {
+            // keeps the point under the finger, also when the meter stands up off the bar
+            float relativeX = getWidth() > 0 ? (x - getLeft()) / getWidth() : 0.5f;
+            float relativeY = getHeight() > 0 ? (y - getTop()) / getHeight() : 0.5f;
+            floating = true;
+            applyPlacement();
+            dragTo(x - relativeX * floatingWidth(), y - relativeY * floatingHeight());
+        } else {
+            dragTo(left + x - lastX, top + y - lastY);
+        }
+        if (placementListener != null) {
+            placementListener.onDragStarted(fromBar);
+        }
+    }
+
+    private void dragTo(float newLeft, float newTop) {
+        dragLeft = newLeft;
+        dragTop = newTop;
+        left = newLeft;
+        top = newTop;
+        clampAndLayout();
+    }
+
+    private void endDrag() {
+        dragPointerId = MotionEvent.INVALID_POINTER_ID;
+        if (dragging) {
+            dragging = false;
+            savePlacement();
+        }
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ((View) getParent()).addOnLayoutChangeListener(parentLayoutListener);
+        if (floating) {
+            post(this::applyPlacement);
+        }
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     @Override
     protected void onDetachedFromWindow() {
+        ((View) getParent()).removeOnLayoutChangeListener(parentLayoutListener);
         super.onDetachedFromWindow();
         if (backdropAnimator != null) {
             backdropAnimator.cancel();
