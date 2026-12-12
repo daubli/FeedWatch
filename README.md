@@ -49,6 +49,15 @@ Tap a tool button to turn the tool on or off, long-press it for its settings.
 - **Audio**: NDI® audio in sync with the picture, with a stereo level meter and a jitter buffer of 50 to 200 ms. Muted,
   the picture is shown with the lowest latency. For UVC sources the card's USB audio input is played and metered as
   well. This needs the microphone permission, which the app asks for together with the camera permission.
+- **Audio settings** (long-press AUDIO):
+  - **NDI® level**: senders differ in which of their levels they put at NDI®'s reference, so the level can be picked
+    as in NDI® Studio Monitor: +20 dB (full scale), +10 dB, +6 dB (EBU), +2 dB (EBU R68, e.g. Avid Media Composer
+    at -18 dBFS) or 0 dB (SMPTE). It is kept per source.
+  - **Meter**: Peak shows the sample peaks in dBFS with peak hold, VU the average level with VU ballistics, with 0 VU at
+    -20 dBFS (SMPTE RP 155) or -18 dBFS (EBU R 68). Off leaves its place to the tools.
+  - **Show**: with the controls, or always, so the meter stays over the picture when the controls hide.
+  - **Place and orientation**: drag the meter off the bar to let it float over the picture, lying or upright; Place
+    puts it back on the bar or sets it free.
 - **Resolution** (UVC only): tap the resolution chip in the top bar to pick 480p, 576p, 720p or 1080p. The choice is
   stored and the stream is reopened with it; if the card does not offer that height, the closest one is used.
 - **Stream statistics**: frame rates, dropped and skipped frames, bandwidth and audio buffer, updated twice a second.
@@ -76,6 +85,7 @@ NDI® monitor.
 - **In the source list**, long-press OK to set the default source. Any key cancels its countdown.
 - **Touch lock and picture-in-picture** are for phones and tablets. A TV has no touch lock, and the stream keeps the
   TV's own behavior when the app is left.
+- **The audio meter stays on the bar** on a TV, since it is placed by dragging.
 
 Tested on a Philips TV with Android 12. The APK is the same as for phones; install it on the TV by sideloading.
 
