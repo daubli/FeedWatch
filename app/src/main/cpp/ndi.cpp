@@ -2,7 +2,33 @@
 
 #include "ndi-wrapper.h"
 
+#include <android/log.h>
+#include <cstdarg>
 #include <cstdlib>
+#include <dlfcn.h>
+
+// FFmpeg, which libndi uses for NDI HX, logs to stderr, which Android discards. Route it to logcat.
+static void ffmpegLog(void *, int level, const char *format, va_list args) {
+    if (level > 32) { // AV_LOG_INFO
+        return;
+    }
+    int priority = level <= 16 ? ANDROID_LOG_ERROR : level <= 24 ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
+    __android_log_vprint(priority, "FFmpeg", format, args);
+}
+
+static void routeFfmpegLog() {
+    void *avutil = dlopen("libavutil-ndi.so.59", RTLD_NOW | RTLD_NOLOAD);
+    if (avutil == nullptr) {
+        return;
+    }
+    auto setCallback = reinterpret_cast<void (*)(void (*)(void *, int, const char *, va_list))>(
+            dlsym(avutil, "av_log_set_callback"));
+    auto setLevel = reinterpret_cast<void (*)(int)>(dlsym(avutil, "av_log_set_level"));
+    if (setCallback != nullptr && setLevel != nullptr) {
+        setLevel(32);
+        setCallback(ffmpegLog);
+    }
+}
 
 extern "C" {
     // Helper: Convert std::string to jstring
@@ -27,6 +53,7 @@ extern "C" {
             setenv("TMPDIR", tmpDir, 1);
             env->ReleaseStringUTFChars(jTmpDir, tmpDir);
         }
+        routeFfmpegLog();
         return boolToJBoolean(NDIlib_initialize());
     }
 

@@ -29,7 +29,8 @@ android {
         main {
             // The libs directory contains prebuilt libraries that are used by the
             // app's library defined in CMakeLists.txt via an IMPORTED target.
-            jniLibs.srcDirs = ['libs']
+            // ffmpeg-libs holds the FFmpeg build for NDI HX (ffmpeg/build-android.sh), when it was built
+            jniLibs.srcDirs = ['libs', 'ffmpeg-libs']
         }
     }
 
