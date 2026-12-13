@@ -32,6 +32,39 @@ public class NdiReceiver extends NdiFrameCleaner {
     }
 
     /**
+     * @return whether the source can be steered; false until the source told, a moment after connecting
+     */
+    public boolean isPtzSupported() {
+        return receivePtzIsSupported(instancePointer);
+    }
+
+    /**
+     * Moves the camera until told otherwise. Speeds run from -1 to 1, positive pans right and tilts up, 0 stops.
+     */
+    public void ptzPanTiltSpeed(float panSpeed, float tiltSpeed) {
+        // NDI counts a positive pan speed as moving left
+        receivePtzPanTiltSpeed(instancePointer, -panSpeed, tiltSpeed);
+    }
+
+    /**
+     * @param speed -1 (zoom out) to 1 (zoom in), 0 stops
+     */
+    public void ptzZoomSpeed(float speed) {
+        receivePtzZoomSpeed(instancePointer, speed);
+    }
+
+    /**
+     * @param speed -1 (focus further away) to 1 (focus closer), 0 stops
+     */
+    public void ptzFocusSpeed(float speed) {
+        receivePtzFocusSpeed(instancePointer, speed);
+    }
+
+    public void ptzAutoFocus() {
+        receivePtzAutoFocus(instancePointer);
+    }
+
+    /**
      * @return the name of the source the receiver is connected to now, also when a controller connected it, or null
      *         if it is not connected to one
      */
@@ -71,6 +104,16 @@ public class NdiReceiver extends NdiFrameCleaner {
     private static native void receiveConnect(long receiverPtr, String name, String urlAddress);
 
     private static native void receiveDestroy(long instancePointer);
+
+    private static native boolean receivePtzIsSupported(long receiverPtr);
+
+    private static native void receivePtzPanTiltSpeed(long receiverPtr, float panSpeed, float tiltSpeed);
+
+    private static native void receivePtzZoomSpeed(long receiverPtr, float speed);
+
+    private static native void receivePtzFocusSpeed(long receiverPtr, float speed);
+
+    private static native void receivePtzAutoFocus(long receiverPtr);
 
     private static native NdiTally receiveCaptureTally(long receiverPtr, int timeoutMs);
 

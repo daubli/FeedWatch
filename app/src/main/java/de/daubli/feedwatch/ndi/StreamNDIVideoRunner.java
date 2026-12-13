@@ -17,6 +17,7 @@ import de.daubli.feedwatch.R;
 import de.daubli.feedwatch.StreamVideoActivity;
 import de.daubli.feedwatch.StreamVideoRunner;
 import de.daubli.feedwatch.databinding.StreamVideoActivityBinding;
+import de.daubli.feedwatch.ptz.PtzControl;
 import de.daubli.feedwatch.settings.SettingsStore;
 import de.daubli.feedwatch.stats.RateMeter;
 import de.daubli.feedwatch.stats.StreamStats;
@@ -63,6 +64,9 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
     private final Object receiverLock = new Object();
 
     private volatile boolean lowBandwidth;
+
+    // the source can be steered, learned a moment after connecting
+    private volatile boolean ptzSupported;
 
     // when the receiver connected, 0 before
     private volatile long connectedAtMillis;
@@ -295,6 +299,47 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
             audioPlayer.stop();
         }
     }
+
+    @Override
+    public PtzControl getPtzControl() {
+        return ptzSupported ? ptzControl : null;
+    }
+
+    // the receiver is closed on the main thread too, so it stays valid during each call
+    private final PtzControl ptzControl = new PtzControl() {
+
+        @Override
+        public void panTilt(float panSpeed, float tiltSpeed) {
+            NdiReceiver r = receiver;
+            if (r != null) {
+                r.ptzPanTiltSpeed(panSpeed, tiltSpeed);
+            }
+        }
+
+        @Override
+        public void zoom(float speed) {
+            NdiReceiver r = receiver;
+            if (r != null) {
+                r.ptzZoomSpeed(speed);
+            }
+        }
+
+        @Override
+        public void focus(float speed) {
+            NdiReceiver r = receiver;
+            if (r != null) {
+                r.ptzFocusSpeed(speed);
+            }
+        }
+
+        @Override
+        public void autoFocus() {
+            NdiReceiver r = receiver;
+            if (r != null) {
+                r.ptzAutoFocus();
+            }
+        }
+    };
 
     @Override
     public void setNdiAudioLevel(NdiAudioLevel level) {
@@ -534,6 +579,13 @@ public class StreamNDIVideoRunner extends Thread implements StreamVideoRunner {
                         Thread.sleep(20);
                     } else {
                         NdiTally tally = receiver.captureTally(500);
+
+                        // the source tells after connecting, so this is polled along with the tally
+                        boolean supported = receiver.isPtzSupported();
+                        if (supported != ptzSupported) {
+                            ptzSupported = supported;
+                            mainHandler.post(() -> activity.onPtzSupported(supported));
+                        }
 
                         if (tally != null) {
                             mainHandler.post(() -> {
