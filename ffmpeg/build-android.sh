@@ -8,6 +8,8 @@
 # the name "aac". The build contains no software decoder, only FFmpeg's MediaCodec
 # wrappers. mediacodec-aac.patch gives the AAC wrapper that plain name, and reads the
 # sample rate and channels from the AudioSpecificConfig, which is all libndi passes.
+# Some HX cameras send their full stream with extradata of only zero bytes (SPS/PPS come
+# in band); zero-extradata.patch drops it, else every packet is taken for avcC and fails.
 #
 # libndi opens the libraries by their versioned SONAME. An APK only carries files that
 # end in ".so", so the app loads them by file name before libndi, and the dynamic
@@ -46,6 +48,7 @@ for ABI in $ABIS; do
     rm -rf "$SRC" && mkdir -p "$SRC"
     tar -xf "$TARBALL" -C "$SRC" --strip-components=1
     patch -d "$SRC" -p1 < "$REPO/ffmpeg/mediacodec-aac.patch"
+    patch -d "$SRC" -p1 < "$REPO/ffmpeg/zero-extradata.patch"
     (
         cd "$SRC"
         ./configure \
