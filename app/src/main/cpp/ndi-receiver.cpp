@@ -115,6 +115,45 @@ Java_de_daubli_feedwatch_ndi_NdiReceiver_receiveGetConnectionCount(JNIEnv* env, 
     return NDIlib_recv_get_no_connections(recv);
 }
 
+/**
+ * Whether the connected source can be steered. It is only known a moment after connecting.
+ */
+JNIEXPORT jboolean JNICALL
+Java_de_daubli_feedwatch_ndi_NdiReceiver_receivePtzIsSupported(JNIEnv* env, jclass /*clazz*/, jlong pReceiver)
+{
+    auto recv = reinterpret_cast<NDIlib_recv_instance_t>(pReceiver);
+    return recv && NDIlib_recv_ptz_is_supported(recv) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_de_daubli_feedwatch_ndi_NdiReceiver_receivePtzPanTiltSpeed(
+    JNIEnv* env, jclass /*clazz*/, jlong pReceiver, jfloat panSpeed, jfloat tiltSpeed)
+{
+    auto recv = reinterpret_cast<NDIlib_recv_instance_t>(pReceiver);
+    if (recv) NDIlib_recv_ptz_pan_tilt_speed(recv, panSpeed, tiltSpeed);
+}
+
+JNIEXPORT void JNICALL
+Java_de_daubli_feedwatch_ndi_NdiReceiver_receivePtzZoomSpeed(JNIEnv* env, jclass /*clazz*/, jlong pReceiver, jfloat speed)
+{
+    auto recv = reinterpret_cast<NDIlib_recv_instance_t>(pReceiver);
+    if (recv) NDIlib_recv_ptz_zoom_speed(recv, speed);
+}
+
+JNIEXPORT void JNICALL
+Java_de_daubli_feedwatch_ndi_NdiReceiver_receivePtzFocusSpeed(JNIEnv* env, jclass /*clazz*/, jlong pReceiver, jfloat speed)
+{
+    auto recv = reinterpret_cast<NDIlib_recv_instance_t>(pReceiver);
+    if (recv) NDIlib_recv_ptz_focus_speed(recv, speed);
+}
+
+JNIEXPORT void JNICALL
+Java_de_daubli_feedwatch_ndi_NdiReceiver_receivePtzAutoFocus(JNIEnv* env, jclass /*clazz*/, jlong pReceiver)
+{
+    auto recv = reinterpret_cast<NDIlib_recv_instance_t>(pReceiver);
+    if (recv) NDIlib_recv_ptz_auto_focus(recv);
+}
+
 static bool attr_is_true(const char* xml, const char* attr) {
     if (!xml || !attr) return false;
 

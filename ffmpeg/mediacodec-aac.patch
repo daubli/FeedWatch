@@ -1,0 +1,44 @@
+FeedWatch's change to FFmpeg 7.1.5. Like FFmpeg it is licensed under the GNU Lesser General Public
+License version 2.1 or later, not under the Apache License of the rest of this repository.
+build-android.sh applies it; patch skips these lines.
+
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -438,6 +438,19 @@
+         ff_AMediaFormat_setInt32(format, "width", avctx->width);
+         ff_AMediaFormat_setInt32(format, "height", avctx->height);
+     } else {
++        /* A caller may leave sample rate and channels to the decoder, as FFmpeg's own AAC decoder
++         * allows. MediaCodec needs them up front: take them from the AudioSpecificConfig. */
++        if (avctx->codec_id == AV_CODEC_ID_AAC && avctx->extradata_size >= 2 &&
++            (!avctx->sample_rate || !avctx->ch_layout.nb_channels)) {
++            static const int rates[13] = { 96000, 88200, 64000, 48000, 44100, 32000, 24000,
++                                           22050, 16000, 12000, 11025, 8000, 7350 };
++            int rate_index = ((avctx->extradata[0] & 0x07) << 1) | (avctx->extradata[1] >> 7);
++            int channels = (avctx->extradata[1] >> 3) & 0x0f;
++            if (!avctx->sample_rate && rate_index < 13)
++                avctx->sample_rate = rates[rate_index];
++            if (!avctx->ch_layout.nb_channels && channels > 0 && channels < 7)
++                av_channel_layout_default(&avctx->ch_layout, channels);
++        }
+         ff_AMediaFormat_setInt32(format, "channel-count", avctx->ch_layout.nb_channels);
+         ff_AMediaFormat_setInt32(format, "sample-rate", avctx->sample_rate);
+     }
+@@ -676,7 +689,7 @@
+ #define DECLARE_MEDIACODEC_ADEC(short_name, full_name, codec_id, bsf)                          \
+ DECLARE_MEDIACODEC_VCLASS(short_name)                                                          \
+ const FFCodec ff_ ## short_name ## _mediacodec_decoder = {                                     \
+-    .p.name         = #short_name "_mediacodec",                                               \
++    .p.name         = #short_name,                                                             \
+     CODEC_LONG_NAME(full_name " Android MediaCodec decoder"),                                  \
+     .p.type         = AVMEDIA_TYPE_AUDIO,                                                      \
+     .p.id           = codec_id,                                                                \
+@@ -686,7 +699,7 @@
+     FF_CODEC_RECEIVE_FRAME_CB(mediacodec_receive_frame),                                       \
+     .flush          = mediacodec_decode_flush,                                                 \
+     .close          = mediacodec_decode_close,                                                 \
+-    .p.capabilities = AV_CODEC_CAP_DELAY | AV_CODEC_CAP_HARDWARE,                              \
++    .p.capabilities = AV_CODEC_CAP_DELAY | AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_CHANNEL_CONF,  \
+     .caps_internal  = FF_CODEC_CAP_NOT_INIT_THREADSAFE,                                        \
+     .bsfs           = bsf,                                                                     \
+     .p.wrapper_name = "mediacodec",                                                            \

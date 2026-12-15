@@ -1,0 +1,52 @@
+FeedWatch's change to FFmpeg 7.1.5. Like FFmpeg it is licensed under the GNU Lesser General Public
+License version 2.1 or later, not under the Apache License of the rest of this repository.
+build-android.sh applies it; patch skips these lines.
+
+--- a/libavcodec/decode.c
++++ b/libavcodec/decode.c
+@@ -2087,6 +2087,21 @@
+         if (!avci->progress_frame_pool)
+             return AVERROR(ENOMEM);
+     }
++    /* NDI HX: libndi passes extradata of nothing but zero bytes for some cameras (their SPS/PPS come
++     * in band). The mp4toannexb filters would take it for avcC/hvcC and then reject every packet, so
++     * treat it as no extradata. */
++    if ((avctx->codec_id == AV_CODEC_ID_H264 || avctx->codec_id == AV_CODEC_ID_HEVC) &&
++        avctx->extradata_size > 0) {
++        int all_zero = 1;
++        for (int i = 0; i < avctx->extradata_size && all_zero; i++)
++            all_zero = !avctx->extradata[i];
++        if (all_zero) {
++            av_log(avctx, AV_LOG_INFO, "Ignoring %d bytes of zero extradata\n", avctx->extradata_size);
++            av_freep(&avctx->extradata);
++            avctx->extradata_size = 0;
++        }
++    }
++
+     ret = decode_bsfs_init(avctx);
+     if (ret < 0)
+         return ret;
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -136,6 +136,10 @@
+     const SPS *sps = NULL;
+     int is_avc = 0;
+     int nal_length_size = 0;
++
++    /* Without extradata the parameter sets come in band, with the first keyframe. */
++    if (!avctx->extradata_size)
++        return 0;
+ 
+     memset(&ps, 0, sizeof(ps));
+ 
+@@ -212,6 +216,10 @@
+     int vps_data_size = 0;
+     int sps_data_size = 0;
+     int pps_data_size = 0;
++
++    /* Without extradata the parameter sets come in band, with the first keyframe. */
++    if (!avctx->extradata_size)
++        return 0;
+ 
+     memset(&ps, 0, sizeof(ps));
+     memset(&sei, 0, sizeof(sei));

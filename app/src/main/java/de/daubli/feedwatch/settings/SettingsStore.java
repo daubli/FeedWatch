@@ -10,11 +10,13 @@ import org.apache.commons.lang3.StringUtils;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import de.daubli.feedwatch.ptz.PtzMode;
 import de.daubli.feedwatch.ndi.NdiAudioLevel;
 import de.daubli.feedwatch.view.hud.AudioMeterMode;
 import de.daubli.feedwatch.view.hud.AudioMeterView;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusAssistOverlay;
 import de.daubli.feedwatch.view.overlays.focusassist.FocusPeakingColor;
+import de.daubli.feedwatch.view.overlays.ptz.PtzPadView;
 import de.daubli.feedwatch.view.overlays.framehelper.FrameLines;
 import de.daubli.feedwatch.view.overlays.framehelper.FramingGrid;
 import de.daubli.feedwatch.view.overlays.framehelper.GuideColor;
@@ -85,6 +87,16 @@ public class SettingsStore {
     private static final String VECTORSCOPE_WIDTH_KEY = "de.daubli.feedwatch.view.overlays.vectorscope.width";
 
     private static final String TALLY_ENABLED_KEY = "de.daubli.feedwatch.view.overlays.tally.enabled";
+
+    private static final String PTZ_MODE_KEY = "de.daubli.feedwatch.ptz.mode";
+
+    private static final String PTZ_SPEED_KEY = "de.daubli.feedwatch.ptz.speed";
+
+    public static final int PTZ_SPEED_DEFAULT = 50;
+
+    private static final String PTZ_PAD_X_KEY = "de.daubli.feedwatch.ptz.pad.x";
+
+    private static final String PTZ_PAD_Y_KEY = "de.daubli.feedwatch.ptz.pad.y";
 
     private static final String LOW_BANDWIDTH_MODE_ENABLED_KEY = "de.daubli.feedwatch.ndi.lowbandwidthmode.enabled";
 
@@ -640,6 +652,58 @@ public class SettingsStore {
         SharedPreferences.Editor editor = sharedPreferences.edit();
         editor.remove(DEFAULT_SOURCE_KEY);
         editor.remove(DEFAULT_SOURCE_LABEL_KEY);
+        editor.apply();
+    }
+
+    public PtzMode getPtzMode() {
+        String name = sharedPreferences.getString(PTZ_MODE_KEY, null);
+        if (name != null) {
+            try {
+                return PtzMode.valueOf(name);
+            } catch (IllegalArgumentException e) {
+                // a mode from a newer version, fall back to the default
+            }
+        }
+        return PtzMode.PAD;
+    }
+
+    public void setPtzMode(PtzMode mode) {
+        SharedPreferences.Editor editor = sharedPreferences.edit();
+        editor.putString(PTZ_MODE_KEY, mode.name());
+        editor.apply();
+    }
+
+    /**
+     * @return the top speed of camera moves in percent
+     */
+    public int getPtzSpeed() {
+        return sharedPreferences.getInt(PTZ_SPEED_KEY, PTZ_SPEED_DEFAULT);
+    }
+
+    public void setPtzSpeed(int percent) {
+        SharedPreferences.Editor editor = sharedPreferences.edit();
+        editor.putInt(PTZ_SPEED_KEY, percent);
+        editor.apply();
+    }
+
+    /**
+     * Horizontal place of the PTZ buttons in the free space of the screen, 0 is the left edge.
+     */
+    public float getPtzPadX() {
+        return sharedPreferences.getFloat(PTZ_PAD_X_KEY, PtzPadView.DEFAULT_X_FRACTION);
+    }
+
+    /**
+     * Vertical place of the PTZ buttons in the free space of the screen, 0 is the top edge.
+     */
+    public float getPtzPadY() {
+        return sharedPreferences.getFloat(PTZ_PAD_Y_KEY, PtzPadView.DEFAULT_Y_FRACTION);
+    }
+
+    public void setPtzPadPlacement(float x, float y) {
+        SharedPreferences.Editor editor = sharedPreferences.edit();
+        editor.putFloat(PTZ_PAD_X_KEY, x);
+        editor.putFloat(PTZ_PAD_Y_KEY, y);
         editor.apply();
     }
 }

@@ -136,10 +136,25 @@ The APK is written to `app/build/outputs/apk/debug/`.
 
 ### Is NDI® HX supported?
 
-No, not at the moment. I built a working prototype, but receiving NDI® HX streams for longer than 5 minutes currently
-requires an NDI® Advanced SDK license. Even with such a license, which I do not have, publishing the source code would
-not help: the license itself cannot be published, so anyone who wanted to use the feature would have to obtain it
-on their own.
+Yes, with the standard NDI® SDK, for H.264 and HEVC video and AAC audio. The device's own hardware decoders do the
+decoding.
+
+libndi does not decode NDI® HX itself. It loads FFmpeg at runtime, as `libavcodec-ndi.so.61` and
+`libavutil-ndi.so.59`, and hands it the compressed frames. FeedWatch brings a small FFmpeg build under these names that
+contains none of FFmpeg's own decoders, only its wrappers around Android's MediaCodec. So FFmpeg passes each frame on
+to the device's decoder and returns the decoded picture to libndi, which delivers it like any other NDI® frame. Two
+patches fit FFmpeg to what libndi passes:
+
+- The AAC wrapper answers to the name `aac` and reads sample rate and channels from the stream's configuration.
+- Some cameras send extradata of nothing but zero bytes, because their parameter sets come in the stream. FFmpeg
+  ignores it instead of rejecting every frame.
+
+An APK only carries files that end in `.so`, so the app loads both libraries before libndi. The dynamic linker then
+matches libndi's lookup by their SONAME.
+
+The FFmpeg libraries are not part of this repository. Build them with `ffmpeg/build-android.sh` (see
+[ffmpeg/README.md](ffmpeg/README.md)); without them, HX sources show libndi's "decoder not found" picture. FFmpeg and
+the two patches are licensed under the LGPL 2.1 or later.
 
 ### Do I need Ethernet, or does Wi-Fi work?
 

@@ -26,6 +26,13 @@
             android:layout_height="match_parent"
             android:visibility="gone"/>
 
+    <!-- PTZ by gestures: takes all touches on the picture, the scopes above it stay movable -->
+    <de.daubli.feedwatch.view.overlays.ptz.PtzGestureView
+            android:id="@+id/ptzGestureView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"/>
+
     <!-- Places itself, it can be dragged and pinched -->
     <de.daubli.feedwatch.view.overlays.waveform.WaveformMonitorView
             android:id="@+id/waveformMonitorView"
@@ -40,6 +47,13 @@
             android:layout_width="180dp"
             android:layout_height="180dp"
             android:focusable="false"
+            android:visibility="gone"/>
+
+    <!-- PTZ by buttons, stays while the HUD is hidden. Places itself, it can be dragged by its grip -->
+    <de.daubli.feedwatch.view.overlays.ptz.PtzPadView
+            android:id="@+id/ptzPadView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:visibility="gone"/>
 
     <!-- Monitor HUD. The container is not clickable, so taps outside the bars reach the video view. -->
@@ -199,6 +213,14 @@
                     style="@style/Widget.FeedWatch.ToolButton"
                     android:drawableTop="@drawable/ic_tool_tally"
                     android:text="@string/tool_tally"/>
+
+            <!-- shown once the source tells it can be steered -->
+            <TextView
+                    android:id="@+id/ptzButton"
+                    style="@style/Widget.FeedWatch.ToolButton"
+                    android:drawableTop="@drawable/ic_tool_ptz"
+                    android:text="@string/tool_ptz"
+                    android:visibility="gone"/>
 
             <TextView
                     android:id="@+id/audioButton"

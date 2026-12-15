@@ -55,6 +55,7 @@
     <string name="settings_save">Save</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_build">Build %1$s</string>
+    <string name="about_licenses">Third-party licenses</string>
 
     <!-- Stream HUD -->
     <string name="hud_close">Close stream</string>
@@ -128,6 +129,20 @@
     <string name="framing_settings_frame_lines">Frame lines</string>
     <string name="framing_settings_safe_area">Safe area</string>
     <string name="framing_settings_color">Color</string>
+    <string name="tool_ptz">PTZ</string>
+    <string name="ptz_settings_title">Camera control</string>
+    <string name="ptz_settings_mode">Control</string>
+    <string name="ptz_settings_speed">Top speed</string>
+    <string name="ptz_mode_pad">Buttons</string>
+    <string name="ptz_mode_gestures">Gestures</string>
+    <string name="ptz_zoom">ZOOM</string>
+    <string name="ptz_zoom_in">ZOOM IN</string>
+    <string name="ptz_zoom_out">ZOOM OUT</string>
+    <string name="ptz_focus">FOCUS</string>
+    <string name="ptz_near">NEAR</string>
+    <string name="ptz_far">FAR</string>
+    <string name="ptz_auto_focus">AF</string>
+    <string name="ptz_gesture_hint">Drag to pan and tilt · pinch to zoom · double tap for auto focus</string>
     <string name="stats_title">Stream statistics</string>
     <string name="stats_duration">Duration</string>
     <string name="stats_bandwidth">Bandwidth</string>
