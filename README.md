@@ -47,6 +47,14 @@ Tap a tool button to turn the tool on or off, long-press it for its settings.
 ### Stream
 
 - **NDI® tally**: red for program, green for preview, in the top bar and as a border around the picture.
+- **PTZ camera control**: NDI® cameras that can be steered get a PTZ button. Tap it to steer the camera, long-press it
+  to pick how and the top speed (10 to 100%):
+  - **Buttons**: a direction pad with auto focus in its middle, zoom on its left and focus on its right. A move lasts
+    while the button is held. Drag the panel by its grip to place it anywhere over the picture.
+  - **Gestures**: drag on the picture like a joystick, the camera moves the way the finger went and faster the further
+    it goes. Pinch to zoom, double-tap for auto focus.
+
+  Every move stops when the control is turned off, the stream is closed or it shrinks into picture-in-picture.
 - **Audio**: NDI® audio in sync with the picture, with a stereo level meter and a jitter buffer of 50 to 200 ms. Muted,
   the picture is shown with the lowest latency. For UVC sources the card's USB audio input is played and metered as
   well. This needs the microphone permission, which the app asks for together with the camera permission.
@@ -87,6 +95,9 @@ NDI® monitor.
 - **Touch lock and picture-in-picture** are for phones and tablets. A TV has no touch lock, and the stream keeps the
   TV's own behavior when the app is left.
 - **The audio meter stays on the bar** on a TV, since it is placed by dragging.
+- **PTZ cameras are steered with the remote**: the arrow keys pan and tilt while held, OK switches them to zoom (up and
+  down) and focus (right is closer), holding OK focuses automatically. Channel up and down zoom at any time, Back ends
+  the control. Gestures are not offered on a TV. The PTZ button shows once viewer mode is turned off.
 
 Tested on a Philips TV with Android 12. The APK is the same as for phones; install it on the TV by sideloading.
 
@@ -187,5 +198,8 @@ Another app that opens USB cameras when they are attached can hold the card. Clo
 ## License
 
 This project is licensed under the Apache License 2.0. See the included [LICENSE](LICENSE) file.
+
+The app shows the licenses of the libraries it bundles under About → Third-party licenses: the NDI® SDK, Bonjour,
+FFmpeg, the USB capture libraries and the rest.
 
 NDI® is a registered trademark of Vizrt NDI AB. Visit [ndi.video](https://ndi.video/) for details.
