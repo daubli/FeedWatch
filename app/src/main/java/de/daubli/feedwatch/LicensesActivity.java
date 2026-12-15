@@ -35,6 +35,12 @@ public class LicensesActivity extends AppCompatActivity {
             // the NDI SDK asks for its license file with every distribution of its binaries
             {"NDI® SDK", "licenses/ndi.txt"},
             {"Bonjour (mDNSResponder), used by the NDI® SDK", "licenses/bonjour.txt"},
+            {"libusb", "licenses/libusb.txt"},
+            {"libuvc", "licenses/libuvc.txt"},
+            {"libjpeg-turbo", "licenses/libjpeg-turbo.md"},
+            {"libyuv", "licenses/libyuv.txt"},
+            {"RapidJSON", "licenses/rapidjson.txt"},
+            {"UVCAndroid, Oboe, AndroidX and others", "licenses/apache-2.0.txt"},
             {"Public Sans", "licenses/public-sans-OFL.md"},
     };
 
