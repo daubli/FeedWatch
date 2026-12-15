@@ -10,12 +10,16 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.res.ResourcesCompat;
 import com.google.android.material.appbar.MaterialToolbar;
+import de.daubli.feedwatch.ndi.Ndi;
 import de.daubli.feedwatch.view.SystemInsets;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Shows the license texts of the third-party code and fonts shipped in the APK, from assets/licenses.
@@ -34,6 +38,11 @@ public class LicensesActivity extends AppCompatActivity {
             {"Public Sans", "licenses/public-sans-OFL.md"},
     };
 
+    /**
+     * Shown only when the APK carries the FFmpeg libraries, which are built apart from the app.
+     */
+    private static final String[] FFMPEG_LICENSE = {"FFmpeg", "licenses/ffmpeg.txt"};
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -46,7 +55,11 @@ public class LicensesActivity extends AppCompatActivity {
         LinearLayout list = findViewById(R.id.licensesList);
         int dp = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1,
                 getResources().getDisplayMetrics()));
-        for (String[] license : LICENSES) {
+        List<String[]> licenses = new ArrayList<>(Arrays.asList(LICENSES));
+        if (Ndi.hasHxDecoders()) {
+            licenses.add(2, FFMPEG_LICENSE);
+        }
+        for (String[] license : licenses) {
             TextView heading = new TextView(this);
             heading.setText(license[0]);
             heading.setTextColor(ContextCompat.getColor(this, R.color.fw_text_primary));

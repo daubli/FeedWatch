@@ -10,6 +10,8 @@ import android.provider.Settings;
 import de.daubli.feedwatch.settings.SettingsStore;
 
 public class Ndi {
+    private static boolean hxDecoders;
+
     static {
         loadHxDecoders();
         System.loadLibrary("ndi-wrapper");
@@ -25,9 +27,17 @@ public class Ndi {
         try {
             System.loadLibrary("avutil-ndi");
             System.loadLibrary("avcodec-ndi");
+            hxDecoders = true;
         } catch (UnsatisfiedLinkError e) {
             android.util.Log.i("Ndi", "no FFmpeg for NDI HX in this build: " + e.getMessage());
         }
+    }
+
+    /**
+     * @return whether this build carries the FFmpeg libraries for NDI HX
+     */
+    public static boolean hasHxDecoders() {
+        return hxDecoders;
     }
 
     public static void initialize(Context context) {
