@@ -655,7 +655,13 @@ public class SettingsStore {
         editor.apply();
     }
 
+    /**
+     * @return how the camera is steered; always {@link PtzMode#PAD} on a TV, whose remote steers with the pad
+     */
     public PtzMode getPtzMode() {
+        if (isTv()) {
+            return PtzMode.PAD;
+        }
         String name = sharedPreferences.getString(PTZ_MODE_KEY, null);
         if (name != null) {
             try {

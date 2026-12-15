@@ -649,6 +649,10 @@ public class StreamVideoActivity extends AppCompatActivity {
             }
             return true;
         }
+        // on a TV the remote steers the camera while the control is on, back ends it
+        if (ptzActive && !isPopupShowing() && viewBinding.ptzPadView.handleKey(event)) {
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && isNavigationKey(event.getKeyCode())) {
             // the first key only brings up the HUD, like the first tap
             if (!hudShown) {
@@ -671,6 +675,13 @@ public class StreamVideoActivity extends AppCompatActivity {
             return;
         }
         if (dismissToolSettings() || dismissStats()) {
+            return;
+        }
+        // the remote steers the camera, back gives it back to the HUD
+        if (ptzActive && SettingsStore.isTv()) {
+            setPtzActive(false);
+            lastHudFocus = viewBinding.ptzButton;
+            showHudForKeys();
             return;
         }
         // with a remote, back hides the HUD first, like the tap on the picture does
@@ -1104,6 +1115,8 @@ public class StreamVideoActivity extends AppCompatActivity {
         });
 
         SettingsStore settingsStore = new SettingsStore();
+        // a TV has no touch, its remote steers with the pad
+        viewBinding.ptzPadView.setKeyMode(SettingsStore.isTv());
         viewBinding.ptzPadView.setPlacement(settingsStore.getPtzPadX(), settingsStore.getPtzPadY());
         viewBinding.ptzPadView.setOnPlacementChangedListener(
                 (x, y) -> new SettingsStore().setPtzPadPlacement(x, y));
@@ -1170,6 +1183,10 @@ public class StreamVideoActivity extends AppCompatActivity {
         PtzMode mode = new SettingsStore().getPtzMode();
         viewBinding.ptzPadView.setVisibility(active && mode == PtzMode.PAD ? View.VISIBLE : View.GONE);
         viewBinding.ptzGestureView.setVisibility(active && mode == PtzMode.GESTURES ? View.VISIBLE : View.GONE);
+        if (active && SettingsStore.isTv() && hudShown) {
+            // the keys steer now, the HUD would only cover the picture
+            hideMenuNow();
+        }
     }
 
     private void showPtzSettings() {
@@ -1181,16 +1198,19 @@ public class StreamVideoActivity extends AppCompatActivity {
             choices.add(ToolSettingsPopup.Choice.text(getString(mode.getLabel())));
         }
 
-        ToolSettingsPopup popup = new ToolSettingsPopup(this, getString(R.string.ptz_settings_title))
-                .addChoices(getString(R.string.ptz_settings_mode), choices, settingsStore.getPtzMode().ordinal(),
-                        index -> {
-                            settingsStore.setPtzMode(modes[index]);
-                            // switching the mode means using it
-                            setPtzActive(false);
-                            setPtzActive(true);
-                        })
-                .addSlider(getString(R.string.ptz_settings_speed), 10, 100, settingsStore.getPtzSpeed(),
-                        value -> getString(R.string.percent_value, value), settingsStore::setPtzSpeed);
+        ToolSettingsPopup popup = new ToolSettingsPopup(this, getString(R.string.ptz_settings_title));
+        // a TV has no touch for gestures, its remote always steers with the pad
+        if (!SettingsStore.isTv()) {
+            popup.addChoices(getString(R.string.ptz_settings_mode), choices, settingsStore.getPtzMode().ordinal(),
+                    index -> {
+                        settingsStore.setPtzMode(modes[index]);
+                        // switching the mode means using it
+                        setPtzActive(false);
+                        setPtzActive(true);
+                    });
+        }
+        popup.addSlider(getString(R.string.ptz_settings_speed), 10, 100, settingsStore.getPtzSpeed(),
+                value -> getString(R.string.percent_value, value), settingsStore::setPtzSpeed);
         showToolSettings(popup, viewBinding.ptzButton);
     }
 

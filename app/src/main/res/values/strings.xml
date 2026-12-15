@@ -142,6 +142,11 @@
     <string name="ptz_near">NEAR</string>
     <string name="ptz_far">FAR</string>
     <string name="ptz_auto_focus">AF</string>
+    <string name="ptz_keys_pan_tilt">PAN · TILT</string>
+    <string name="ptz_keys_lens">ZOOM · FOCUS</string>
+    <string name="ptz_keys_zoom">▲▼ ZOOM</string>
+    <string name="ptz_keys_focus">◀▶ FOCUS</string>
+    <string name="ptz_keys_hint">OK switches · hold OK: AF · Back: done</string>
     <string name="ptz_gesture_hint">Drag to pan and tilt · pinch to zoom · double tap for auto focus</string>
     <string name="stats_title">Stream statistics</string>
     <string name="stats_duration">Duration</string>
