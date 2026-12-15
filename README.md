@@ -20,8 +20,9 @@ monitoring tools of a field monitor. The same app also runs on [Android TV](#and
 
 ### Sources
 
-- **NDI® High Bandwidth** sources from the network. NDI® can be network-intensive, so a **USB-C Ethernet adapter** is
-  strongly recommended.
+- **NDI® High Bandwidth** and **NDI® HX** (H.264, HEVC) sources from the network. High Bandwidth streams can be
+  network-intensive, so a **USB-C Ethernet adapter** is strongly recommended for them. See
+  [Is NDI® HX supported?](#is-ndi-hx-supported)
 - **Additional NDI® senders** outside mDNS discovery can be added by their IP address in the Settings.
 - **NDI® Discovery Server**: enter one or more servers in the Settings to find senders through them in addition to
   mDNS, e.g. on a network that filters multicast. The NDI® library reads the server when the app starts, so the app
@@ -159,7 +160,8 @@ the two patches are licensed under the LGPL 2.1 or later.
 ### Do I need Ethernet, or does Wi-Fi work?
 
 NDI® High Bandwidth streams need a lot of bandwidth, so a USB-C Ethernet adapter gives the most stable picture. On
-Wi-Fi, turn on **Low Bandwidth Mode** to receive the sender's proxy stream instead.
+Wi-Fi, turn on **Low Bandwidth Mode** to receive the sender's proxy stream instead. NDI® HX streams are compressed and
+need far less bandwidth.
 
 ### My NDI® sender does not show up in the source list
 
