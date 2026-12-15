@@ -1,5 +1,6 @@
 package de.daubli.feedwatch;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
@@ -21,5 +22,8 @@ public class AboutActivity extends AppCompatActivity {
 
         TextView buildText = findViewById(R.id.buildText);
         buildText.setText(getString(R.string.about_build, BuildConfig.GIT_COMMIT));
+
+        findViewById(R.id.licensesButton).setOnClickListener(
+                v -> startActivity(new Intent(this, LicensesActivity.class)));
     }
 }

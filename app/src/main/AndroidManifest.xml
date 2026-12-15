@@ -74,6 +74,11 @@
 				android:exported="true"
 				android:theme="@style/Theme.FeedWatch"
 		/>
+		<activity
+				android:name="de.daubli.feedwatch.LicensesActivity"
+				android:exported="false"
+				android:theme="@style/Theme.FeedWatch"
+		/>
 		<service
 				android:name="de.daubli.feedwatch.AudioPlaybackService"
 				android:exported="false"

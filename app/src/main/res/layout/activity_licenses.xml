@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              xmlns:tools="http://schemas.android.com/tools"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/fw_background"
+              android:orientation="vertical"
+              tools:context=".LicensesActivity">
+
+    <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:theme="@style/ThemeOverlay.FeedWatch.Toolbar"
+            app:navigationContentDescription="@string/abc_action_bar_up_description"
+            app:navigationIcon="@drawable/ic_arrow_back"
+            app:title="@string/about_licenses"/>
+
+    <!-- focusable, so a TV remote's arrow keys scroll it -->
+    <ScrollView
+            android:id="@+id/licensesScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusable="true">
+
+        <!-- one heading and text per entry of LicensesActivity.LICENSES -->
+        <LinearLayout
+                android:id="@+id/licensesList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"/>
+    </ScrollView>
+</LinearLayout>
