@@ -89,6 +89,23 @@ jobs:
           echo "Copied NDI libraries:"
           find app/src/main/jniLibs -type f -name "*.so" -print
 
+      # libndi needs these libraries to decode NDI HX. They are not in the repository
+      - name: Build FFmpeg for NDI HX
+        run: |
+          set -euo pipefail
+
+          TARBALL="$RUNNER_TEMP/ffmpeg-$FFMPEG_VERSION.tar.xz"
+
+          curl -fsSL --retry 3 -o "$TARBALL" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
+          echo "$FFMPEG_SHA256  $TARBALL" | sha256sum --check
+
+          JOBS="$(nproc)" bash ffmpeg/build-android.sh "$TARBALL"
+        env:
+          # app/src/main/assets/licenses/ffmpeg.txt names this version too
+          FFMPEG_VERSION: "7.1.5"
+          FFMPEG_SHA256: "de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f"
+          ANDROID_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
+
       - name: Grant execute permission for Gradle
         run: chmod +x gradlew
 
@@ -119,6 +136,22 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+
+      # The app also builds without FFmpeg, but then HX sources only show "Video decoder not found"
+      - name: Check that the APK can decode NDI HX
+        run: |
+          set -euo pipefail
+
+          FILES="$(unzip -Z1 app/build/outputs/apk/release/app-release-unsigned.apk)"
+
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            for LIB in libndi.so libavutil-ndi.so libavcodec-ndi.so; do
+              if ! grep -qxF "lib/$ABI/$LIB" <<< "$FILES"; then
+                echo "::error::lib/$ABI/$LIB is missing from the APK"
+                exit 1
+              fi
+            done
+          done
 
       - name: Sign release APK
         env:
